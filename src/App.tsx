@@ -1,0 +1,115 @@
+import { useCallback, useEffect, useState } from 'react'
+import { loadCrate, store, useSave } from './game/store'
+import { game } from './game/mix'
+import { drill } from './game/drill'
+import { engine } from './game/engine'
+import { findLesson, todaysEars, type Lesson } from './game/lessons'
+import { Icon, Logo, Toaster, Toggle, Key, toast } from './ui/bits'
+import { Home, type Go } from './screens/Home'
+import { Learn } from './screens/Learn'
+import { Club, You, ResidentSheet } from './screens/Social'
+import { Deck } from './screens/Deck'
+import { DrillScreen } from './screens/DrillScreen'
+import { Onboarding } from './screens/Onboarding'
+import { League } from './screens/League'
+import { TopBar } from './ui/TopBar'
+import { settleWeek } from './game/league'
+
+type Tab = 'play' | 'learn' | 'league' | 'club' | 'you'
+type Screen = { kind: 'tab' } | { kind: 'deck'; again: () => void } | { kind: 'drill'; lesson: Lesson } | { kind: 'sound' }
+
+const TABS: [Tab, string, (c: string) => JSX.Element][] = [['play', 'PLAY', Icon.play], ['learn', 'LEARN', Icon.learn], ['league', 'LEAGUE', Icon.league], ['club', 'CLUB', Icon.club], ['you', 'YOU', Icon.you]]
+const GLOW: Record<Tab, string> = { play: 'var(--lock)', learn: 'var(--vu)', league: 'var(--vu)', club: 'var(--label)', you: 'var(--platter)' }
+
+export function App() {
+  const s = useSave()
+  const [ready, setReady] = useState(false)
+  const [tab, setTab] = useState<Tab>(() => (location.hash.slice(1) as Tab) || 'play')
+  const [screen, setScreen] = useState<Screen>({ kind: 'tab' })
+  const [resident, setResident] = useState(false)
+  const [learnSel, setLearnSel] = useState<number | undefined>()
+
+  useEffect(() => { settleWeek() }, [])
+  useEffect(() => { loadCrate().then(() => setReady(true)).catch(() => setReady(true)) }, [])
+  useEffect(() => { if (screen.kind === 'tab') history.replaceState(null, '', '#' + tab) }, [tab, screen])
+
+  const toTab = useCallback((t: Tab) => { setTab(t); setScreen({ kind: 'tab' }); window.scrollTo(0, 0) }, [])
+
+  const startMix = useCallback(async (mode: 'daily' | 'practice' | 'endless', seed?: number) => {
+    await engine.start()
+    // Practice goes again on the same pair, like the iPhone's SAME AGAIN
+    const again = () => startMix(mode, mode === 'practice' ? game.v.result?.run.seed : undefined)
+    setScreen({ kind: 'deck', again })
+    game.start(mode, { seed })
+  }, [])
+
+  const startLesson = useCallback(async (l: Lesson) => {
+    if (!store.canStart(l.id)) { setResident(true); return }
+    await engine.start()
+    store.countStart(l.id)
+    if (l.drill) { setScreen({ kind: 'drill', lesson: l }); drill.start(l) }
+    else { setScreen({ kind: 'deck', again: () => startLesson(l) }); game.start('lesson', { lesson: l }) }
+  }, [])
+
+  // a challenge link opens the same pair in Practice
+  useEffect(() => {
+    if (!ready || !s.onboarded) return
+    const seed = Number(new URLSearchParams(location.search).get('seed'))
+    if (seed > 0) { history.replaceState(null, '', location.pathname + '#play'); toast('Your friend\'s pair. Beat their time.'); startMix('practice', seed) }
+  }, [ready, s.onboarded, startMix])
+
+  const go: Go = (where, lessonId) => {
+    if (where === 'daily' || where === 'practice' || where === 'endless') startMix(where)
+    else if (where === 'ears') startLesson(todaysEars(store.get().skills))
+    else if (where === 'learn') { setLearnSel(lessonId); toTab('learn') }
+    else if (where === 'resident') setResident(true)
+    else toTab(where)
+  }
+
+  const afterRun = (what: 'again' | 'learn' | 'home') => {
+    const cur = screen
+    if (what === 'again' && cur.kind === 'deck') { cur.again(); return }
+    if (what === 'again' && cur.kind === 'drill') { startLesson(cur.lesson); return }
+    game.leave(); drill.leave()
+    toTab(what === 'learn' ? 'learn' : 'play')
+  }
+
+  if (!ready) return <div className="ob" style={{ justifyContent: 'center', alignItems: 'center' }}><Logo stacked /></div>
+  if (!s.onboarded) return <><Onboarding done={() => toTab('play')} /><Toaster /></>
+  if (screen.kind === 'sound') return <><Onboarding only="sound" done={() => toTab('you')} /><Toaster /></>
+  if (screen.kind === 'deck') return <><Deck onExit={() => { game.leave(); toTab(tab) }} onNext={afterRun} /><Toaster /></>
+  if (screen.kind === 'drill') return <><DrillScreen onExit={() => toTab(tab === 'play' ? 'play' : 'learn')} onNext={afterRun} /><Toaster /></>
+
+  return (
+    <div className="shell" style={{ ['--glow' as any]: GLOW[tab] }}>
+      <div className="glow" />
+      <nav className="rail" aria-label="Main">
+        <div style={{ height: 52, marginBottom: 26 }}><Logo stacked size={0.55} /></div>
+        {TABS.map(([t, label, ic]) => <button key={t} className={'item' + (tab === t ? ' on' : '')} onClick={() => toTab(t)} aria-current={tab === t ? 'page' : undefined}>{ic(tab === t ? '#D9FF4A' : '#A9A6B0')}{label}</button>)}
+        <div style={{ flex: 1 }} />
+        <div className="card tight row" style={{ borderRadius: 14 }}>
+          <div className="grow"><div className="small" style={{ fontWeight: 700 }}>Haptics</div><div style={{ fontSize: 11 }} className="muted">Taps and locks</div></div>
+          <Toggle on={s.haptics} onChange={v => store.set({ haptics: v })} label="Haptics" />
+        </div>
+        <div className="card tight" style={{ borderRadius: 14, marginTop: 10 }}>
+          <div className="small" style={{ fontWeight: 700 }}>Feel every beat</div>
+          <div style={{ fontSize: 11, lineHeight: 1.4 }} className="muted">The iPhone app ticks under your finger as the record turns.</div>
+          <div style={{ marginTop: 10 }}><Key size="sm" disabled>APP COMING SOON</Key></div>
+        </div>
+      </nav>
+      <main className="main">
+        <TopBar go={w => w === 'daily' ? startMix('daily') : toTab(w)} />
+        {tab === 'play' && <Home go={go} />}
+        {tab === 'learn' && <Learn key={learnSel ?? 'l'} initial={learnSel} start={startLesson} onResident={() => setResident(true)} />}
+        {tab === 'league' && <League onPlay={() => toTab('play')} />}
+        {tab === 'club' && <Club />}
+        {tab === 'you' && <You onResident={() => setResident(true)} onSoundCheck={() => setScreen({ kind: 'sound' })} />}
+      </main>
+      <nav className="tabs" aria-label="Main">
+        {TABS.map(([t, label, ic]) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => toTab(t)}>{ic(tab === t ? '#D9FF4A' : '#A9A6B0')}<span className="mono" style={{ fontSize: 10 }}>{label}</span></button>)}
+      </nav>
+      {resident && <ResidentSheet onClose={() => setResident(false)} />}
+      <Toaster />
+    </div>
+  )
+}

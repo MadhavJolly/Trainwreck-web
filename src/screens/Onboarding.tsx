@@ -1,0 +1,183 @@
+import { useEffect, useRef, useState } from 'react'
+import { engine } from '../game/engine'
+import { haptics } from '../game/haptics'
+import { store, useSave, loadCrate } from '../game/store'
+import { game } from '../game/mix'
+import { FIRST_DROP } from '../game/lessons'
+import { Eyebrow, Key, Logo, Toggle } from '../ui/bits'
+import { Deck } from './Deck'
+import { NameForm } from './Social'
+import { share, appUrl } from './Result'
+
+const STEPS = 6
+
+export function Onboarding({ done, only }: { done: () => void; only?: 'sound' }) {
+  const s = useSave()
+  const [step, setStep] = useState(only === 'sound' ? 1 : 0)
+  const [level, setLevel] = useState<0 | 1 | 2>(s.level)
+  const [name, setName] = useState(s.name)
+  const [colour, setColour] = useState(s.colour)
+  const [remind, setRemind] = useState(true)
+  const [friends, setFriends] = useState(true)
+
+  const progress = <div className="steps" aria-hidden>{Array.from({ length: STEPS }, (_, i) => <i key={i} className={i < step ? 'on' : ''} />)}</div>
+
+  if (step === 0) return (
+    <div className="ob fade-in">
+      <div style={{ flex: 1 }} />
+      <Logo stacked />
+      <h1 className="h1" style={{ fontSize: 46 }}>TWO RECORDS.<br />ONE KICK.</h1>
+      <div className="muted" style={{ fontSize: 17 }}>Learn to beatmatch by ear. Free in your browser, a few minutes a day.</div>
+      <div style={{ flex: 1 }} />
+      <Key tone="lime" size="lg" onClick={async () => { await engine.start(); setStep(1) }}>LET ME TRY</Key>
+      <div className="small muted" style={{ textAlign: 'center' }}>No sign-up first. Headphones on.</div>
+    </div>
+  )
+
+  if (step === 1) return (
+    <div className="ob fade-in">
+      {!only && progress}
+      <SoundCheck onDone={() => only ? done() : setStep(2)} />
+    </div>
+  )
+
+  if (step === 2) return (
+    <div className="ob fade-in">
+      {progress}
+      <Eyebrow c="var(--lock)">STEP 2 · WHERE YOU'RE AT</Eyebrow>
+      <h1 className="h1">EVER BEAT&shy;MATCHED?</h1>
+      <div className="muted">We'll start you in the right chapter. You can always go back.</div>
+      {([['Never', 'Start at The beat: find the kick, count the bar'], ['A bit, with sync', 'Start at Tempo ear: hear which record is faster'], ['On real decks', 'Start at Hands: drop, nudge and pitch']] as const).map(([t, d], i) => (
+        <button key={t} className={'choice' + (level === i ? ' sel' : '')} onClick={() => { setLevel(i as 0 | 1 | 2); haptics.tick() }}>
+          <div style={{ fontWeight: 800, fontSize: 17 }}>{t}</div><div className="small" style={{ opacity: 0.75 }}>{d}</div>
+        </button>
+      ))}
+      <div style={{ flex: 1 }} />
+      <Key tone="lime" size="lg" onClick={async () => { store.set({ level }); await loadCrate(); game.start('lesson', { lesson: FIRST_DROP, first: true }); setStep(3) }}>CONTINUE</Key>
+    </div>
+  )
+
+  if (step === 3) return <Deck onExit={() => { game.leave(); setStep(2) }} onNext={() => { game.leave(); setStep(4) }} />
+
+  if (step === 4) return (
+    <div className="ob fade-in">
+      {progress}
+      <div style={{ flex: 1 }} />
+      <div className="locked-flash sweep">KEEP IT.</div>
+      <div className="muted" style={{ fontSize: 17 }}>Save your progress and today's streak. It takes ten seconds, and it's how friends find you.</div>
+      <div className="col" style={{ gap: 0 }}>
+        <Key disabled>Continue with Apple</Key>
+        <div style={{ height: 8 }} />
+        <Key disabled>Continue with Google</Key>
+        <div style={{ height: 8 }} />
+        <Key disabled>Continue with email</Key>
+      </div>
+      <div className="preview-note">Accounts open soon. Until then everything saves in this browser, and moves to your account when you make one.</div>
+      <div style={{ flex: 1 }} />
+      <Key tone="lime" size="lg" onClick={() => setStep(5)}>CONTINUE</Key>
+    </div>
+  )
+
+  if (step === 5) {
+    const ok = /^[a-z0-9_]{3,16}$/.test(name)
+    return (
+      <div className="ob fade-in">
+        {progress}
+        <Eyebrow c="var(--lock)">STEP 4 · YOUR NAME IN THE BOOTH</Eyebrow>
+        <NameForm name={name} setName={setName} colour={colour} setColour={setColour} />
+        <div style={{ flex: 1 }} />
+        {ok ? <Key tone="lime" size="lg" onClick={() => { store.set({ name, colour }); setStep(6) }}>THAT'S ME</Key> : <Key size="lg" disabled>THAT'S ME</Key>}
+        <button className="mono muted" style={{ padding: 8 }} onClick={() => setStep(6)}>SKIP FOR NOW</button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="ob fade-in">
+      {progress}
+      <Eyebrow c="var(--lock)">STEP 5 · BRING SOMEONE</Eyebrow>
+      <h1 className="h1">MIX WITH A MATE</h1>
+      <div className="muted">Send your link. When accounts open, the people who joined through it become your friends and your streaks run together.</div>
+      <div className="card">
+        <div className="row"><div className="grow"><div style={{ fontWeight: 700 }}>Daily Wreck reminder</div><div className="small muted">One nudge in the evening if you haven't played</div></div><Toggle on={remind} onChange={setRemind} label="Daily Wreck reminder" /></div>
+        <div className="row" style={{ marginTop: 14 }}><div className="grow"><div style={{ fontWeight: 700 }}>Friends</div><div className="small muted">When a friend challenges or messages you</div></div><Toggle on={friends} onChange={setFriends} label="Friend notifications" /></div>
+        <div className="small muted" style={{ marginTop: 10 }}>Reminders switch on with accounts. Your choice is saved.</div>
+      </div>
+      <div style={{ flex: 1 }} />
+      <Key tone="lime" size="lg" onClick={() => share(`Learn to beatmatch by ear with me on Trainwreck${s.name ? ' (I\'m @' + s.name + ')' : ''}: ${appUrl()}`)}>SEND MY INVITE</Key>
+      <Key size="md" onClick={() => { store.set({ onboarded: true }); done() }}>START PLAYING</Key>
+    </div>
+  )
+}
+
+/** Eight taps against a click: the lag between what the mixer plays and what you hear and feel. */
+function SoundCheck({ onDone }: { onDone: () => void }) {
+  const [taps, setTaps] = useState<number[]>([])
+  const [hit, setHit] = useState(false)
+  const [phase, setPhase] = useState<'taps' | 'feel'>('taps')
+  const clicks = useRef<number[]>([])
+  const timer = useRef(0)
+
+  useEffect(() => {
+    let stop = false
+    engine.start().then(() => engine.sfxReady).then(() => {
+      const ctx = engine.ctx!
+      const go = () => {
+        if (stop) return
+        // keep two seconds of clicks scheduled ahead, 120 bpm
+        const last = clicks.current[clicks.current.length - 1] ?? ctx.currentTime + 0.3
+        let t = last
+        while (t < ctx.currentTime + 2) { t += 0.5; clicks.current.push(t); engine.playAt('thunk_0', t, 0.7) }
+        timer.current = window.setTimeout(go, 400)
+      }
+      go()
+    })
+    return () => { stop = true; clearTimeout(timer.current) }
+  }, [])
+
+  const tap = () => {
+    const ctx = engine.ctx
+    if (!ctx || phase !== 'taps') return
+    haptics.tick()
+    setHit(true); setTimeout(() => setHit(false), 90)
+    const now = ctx.currentTime
+    const near = clicks.current.reduce((b, c) => Math.abs(c - now) < Math.abs(b - now) ? c : b, Infinity)
+    const ms = (now - near) * 1000 - engine.lagMs
+    const next = [...taps, ms]
+    setTaps(next)
+    if (next.length >= 8) {
+      const sorted = [...next].sort((a, b) => a - b)
+      const med = (sorted[3] + sorted[4]) / 2
+      store.set({ lagMs: Math.max(-80, Math.min(250, med)) })
+      clearTimeout(timer.current)
+      if (haptics.supported) setPhase('feel'); else { store.set({ feltTap: null }); onDone() }
+    }
+  }
+  const sofar = taps.length ? Math.round([...taps].sort((a, b) => a - b)[Math.floor(taps.length / 2)] + engine.lagMs) : null
+
+  if (phase === 'feel') return (
+    <>
+      <Eyebrow c="var(--lock)">STEP 1 · SOUND CHECK</Eyebrow>
+      <h1 className="h1">DID YOU FEEL A TAP?</h1>
+      <div className="muted">Each press should have ticked under your finger. It tells us if haptics work on this device.</div>
+      <div style={{ flex: 1 }} />
+      <Key tone="lime" size="lg" onClick={() => { store.set({ feltTap: true, haptics: true }); onDone() }}>YES, I FELT IT</Key>
+      <Key size="md" onClick={() => { store.set({ feltTap: false }); onDone() }}>NO, NOTHING</Key>
+    </>
+  )
+
+  return (
+    <>
+      <Eyebrow c="var(--lock)">STEP 1 · SOUND CHECK</Eyebrow>
+      <h1 className="h1">TAP ON THE KICK</h1>
+      <div className="muted">Wired is best. Tap the pad on every kick, so we can measure this device's audio lag. Space works too.</div>
+      <div style={{ flex: 1 }} />
+      <button className={'pad' + (hit ? ' hit' : '')} onPointerDown={e => { e.preventDefault(); tap() }} onKeyDown={e => { if (e.code === 'Space') { e.preventDefault(); tap() } }} autoFocus aria-label="Tap on the kick">
+        <div className="h2">TAP</div>
+      </button>
+      <div className="mono muted num" style={{ textAlign: 'center' }}>{taps.length} OF 8{sofar !== null ? ` · LAG SO FAR ${sofar}MS` : ''}</div>
+      <div style={{ flex: 1 }} />
+      <button className="mono muted" style={{ padding: 8 }} onClick={() => { store.set({ lagMs: 0 }); clearTimeout(timer.current); onDone() }}>SKIP THE SOUND CHECK</button>
+    </>
+  )
+}
