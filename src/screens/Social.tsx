@@ -1,3 +1,4 @@
+import { AccountCard } from '../ui/Account'
 import { useState } from 'react'
 import { Days } from '../game/core'
 import { level, store, useSave, AVATAR_COLOURS, FREE_LESSONS_A_DAY } from '../game/store'
@@ -106,6 +107,7 @@ export function You({ onResident, onSoundCheck }: { onResident: () => void; onSo
       </div>
       <div className="row" style={{ gap: 24, alignItems: 'flex-start', flexWrap: 'wrap', marginTop: 14 }}>
         <div className="col grow" style={{ minWidth: 300, maxWidth: 560 }}>
+          <AccountCard />
           <div className="row" style={{ gap: 8 }}>
             {[[String(s.streak.count), 'Day streak'], [String(s.passed.length) + '/' + LESSONS.length, 'Lessons'], [best ? best.toFixed(1) + 's' : '—', 'Best Wreck'], [String(s.bestEndless), 'Endless best']].map(([v, l]) =>
               <div key={l} className="card tight grow"><div className="h3 num">{v}</div><div style={{ fontSize: 11 }} className="muted">{l}</div></div>)}

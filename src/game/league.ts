@@ -18,7 +18,7 @@ const NAMES = ['Priya', 'Sam', 'Jules', 'Theo', 'Mia', 'Kofi', 'Ren', 'Ava', 'Le
 const BASE = [60, 110, 180, 270, 380, 520]
 const WEEK_MS = 7 * 86400000
 
-export type Player = { id: string; name: string; colour: string; xp: number; streak: number; you?: boolean }
+export type Player = { id: string; name: string; colour: string; xp: number; streak: number; you?: boolean; real?: boolean }
 
 function hash(s: string) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) } return h >>> 0 }
 function weekStart(key: string) { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).getTime() }
@@ -35,11 +35,13 @@ function bots(key: string, tier: number, frac: number): Player[] {
 }
 
 /** The table for this week, you included, highest XP first. */
-export function standings(s: Save, now = Date.now()): Player[] {
+export function standings(s: Save, now = Date.now(), real: Player[] = []): Player[] {
   const key = weekKey(new Date(now))
   const frac = Math.min(1, Math.max(0.02, (now - weekStart(key)) / WEEK_MS))
   const mine = s.week.key === key ? s.week.xp : 0
-  const all = [...bots(key, s.league, frac), { id: 'you', name: s.name || 'You', colour: s.colour, xp: mine, streak: s.streak.count, you: true }]
+  // real players first, then stand-ins to fill the table to 30
+  const fill = bots(key, s.league, frac).slice(0, Math.max(0, LEAGUE_SIZE - 1 - real.length))
+  const all = [...real.map(p => ({ ...p, real: true })), ...fill, { id: 'you', name: s.name || 'You', colour: s.colour, xp: mine, streak: s.streak.count, you: true }]
   return all.sort((a, b) => b.xp - a.xp || (a.you ? -1 : b.you ? 1 : 0))
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSave } from '../game/store'
-import { TIERS, LEAGUE_SIZE, PROMOTE, DEMOTE, standings, zone, timeLeft } from '../game/league'
+import { TIERS, LEAGUE_SIZE, PROMOTE, DEMOTE, standings, zone, timeLeft, type Player } from '../game/league'
+import { leaguePlayers, useCloud } from '../game/cloud'
 import { Avatar, Eyebrow, Icon, Key } from '../ui/bits'
 
 /** A small record in the tier's label colour. Locked tiers sit dark with a padlock. */
@@ -16,11 +17,20 @@ export function TierDisc({ tier, size = 64, locked = false }: { tier: number; si
 
 const MEDAL = ['var(--vu)', 'var(--platter)', 'var(--splatter)']
 
-export function League({ onPlay }: { onPlay: () => void }) {
+export function League({ onPlay, onSignIn }: { onPlay: () => void; onSignIn: () => void }) {
   const s = useSave()
+  const cloud = useCloud()
+  const [real, setReal] = useState<Player[]>([])
+  useEffect(() => {
+    if (cloud.status !== 'in') { setReal([]); return }
+    let live = true
+    const load = () => leaguePlayers(s.league).then(ps => { if (live) setReal(ps.map(p => ({ id: p.id, name: p.name || 'player', colour: p.colour || '#B8BAC0', xp: p.xp, streak: p.streak }))) })
+    load(); const t = setInterval(load, 60000)
+    return () => { live = false; clearInterval(t) }
+  }, [cloud.status, s.league])
   const [now, setNow] = useState(Date.now())
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t) }, [])
-  const table = useMemo(() => standings(s, now), [s, now])
+  const table = useMemo(() => standings(s, now, real), [s, now, real])
   const me = table.findIndex(p => p.you) + 1
   const tier = TIERS[s.league]
   const meRow = useRef<HTMLDivElement>(null)
@@ -35,7 +45,7 @@ export function League({ onPlay }: { onPlay: () => void }) {
           <h1 className="h1" style={{ fontSize: 34 }}>{tier.name.toUpperCase()} LEAGUE</h1>
           <div className="mono muted row" style={{ gap: 6, marginTop: 6 }}>{Icon.clock}{timeLeft(now)} LEFT</div>
         </div>
-        <span className="chip mono" style={{ fontSize: 10 }}>PREVIEW</span>
+        <span className="chip mono" style={{ fontSize: 10 }}>{real.length ? `${real.length + 1} REAL` : 'PREVIEW'}</span>
       </div>
 
       <div className="tier-row" aria-label={`League ${s.league + 1} of ${TIERS.length}`}>
@@ -46,6 +56,11 @@ export function League({ onPlay }: { onPlay: () => void }) {
           </div>
         ))}
       </div>
+
+      {cloud.status === 'out' && <div className="card tight row" style={{ marginBottom: 12, gap: 12 }}>
+        <div className="grow small"><b>Race real players.</b> Sign in and your XP counts against everyone else testing this week.</div>
+        <Key size="sm" auto tone="bone" onClick={onSignIn}>SIGN IN</Key>
+      </div>}
 
       {last && <div className="card tight row" style={{ marginBottom: 12, borderColor: last.moved > 0 ? 'var(--lock)' : last.moved < 0 ? 'var(--red)' : 'var(--line)' }}>
         <div className="grow small"><b>Last week you finished #{last.rank}.</b> {last.moved > 0 ? `Up to ${TIERS[last.tier].name}.` : last.moved < 0 ? `Down to ${TIERS[last.tier].name}. Climb back.` : `Staying in ${TIERS[last.tier].name}.`}</div>
@@ -67,7 +82,7 @@ export function League({ onPlay }: { onPlay: () => void }) {
                   <div className="league-rank">{rank <= 3 ? <span className="medal" style={{ background: MEDAL[rank - 1] }}>{rank}</span> : <span className="num" style={{ color: z === 'up' ? 'var(--lock)' : z === 'down' ? 'var(--red)' : 'var(--muted)' }}>{rank}</span>}</div>
                   <Avatar name={p.name} colour={p.colour} size={44} />
                   <div className="grow">
-                    <div style={{ fontWeight: 800, fontSize: 16, color: p.you ? 'var(--lock)' : undefined }}>{p.you ? `${p.name} (you)` : p.name}</div>
+                    <div style={{ fontWeight: 800, fontSize: 16, color: p.you ? 'var(--lock)' : undefined }}>{p.you ? `${p.name} (you)` : p.name}{p.real && !p.you && <span className="real-dot" title="Real player" />}</div>
                     {p.streak > 0 && <div className="row muted" style={{ gap: 4, fontSize: 12 }}>{Icon.flameSmall}{p.streak}</div>}
                   </div>
                   <div className="num" style={{ fontWeight: 800, fontSize: 16, color: p.you ? 'var(--lock)' : 'var(--muted)' }}>{p.xp} XP</div>
@@ -75,7 +90,7 @@ export function League({ onPlay }: { onPlay: () => void }) {
               </div>
             )
           })}
-          <div className="preview-note" style={{ marginTop: 14 }}>Sample players for now. Real leagues start when accounts do.</div>
+          <div className="preview-note" style={{ marginTop: 14 }}>{real.length ? 'Green dots are real players. The rest are stand-ins until more people join.' : 'Sample players for now. Sign in and real players show up here.'}</div>
         </div>
         <div className="desk-only col" style={{ flex: 1, maxWidth: 380, gap: 14, position: 'sticky', top: 22 }}>
           <YourWeek me={me} zone={myZone} xp={s.week.xp} onPlay={onPlay} />

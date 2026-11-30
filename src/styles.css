@@ -305,3 +305,5 @@ input { font: inherit; color: var(--bone) }
 .key.pop-key { --face: var(--bg); --lip: rgba(7,7,10,0.45); --ink: var(--cc) }
 .lesson-pop .key:disabled { --face: rgba(7,7,10,0.12); --ink: rgba(7,7,10,0.55); border-color: rgba(7,7,10,0.2) }
 @media (prefers-reduced-motion: reduce) { .start-flag { animation: none } }
+
+.real-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--lock); margin-left: 7px; vertical-align: middle }

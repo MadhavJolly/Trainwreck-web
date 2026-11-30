@@ -14,6 +14,7 @@ import { Onboarding } from './screens/Onboarding'
 import { League } from './screens/League'
 import { TopBar } from './ui/TopBar'
 import { settleWeek } from './game/league'
+import { startCloud } from './game/cloud'
 
 type Tab = 'play' | 'learn' | 'league' | 'club' | 'you'
 type Screen = { kind: 'tab' } | { kind: 'deck'; again: () => void } | { kind: 'drill'; lesson: Lesson } | { kind: 'sound' }
@@ -29,7 +30,7 @@ export function App() {
   const [resident, setResident] = useState(false)
   const [learnSel, setLearnSel] = useState<number | undefined>()
 
-  useEffect(() => { settleWeek() }, [])
+  useEffect(() => { settleWeek(); startCloud() }, [])
   useEffect(() => { loadCrate().then(() => setReady(true)).catch(() => setReady(true)) }, [])
   useEffect(() => { if (screen.kind === 'tab') history.replaceState(null, '', '#' + tab) }, [tab, screen])
 
@@ -101,7 +102,7 @@ export function App() {
         <TopBar go={w => w === 'daily' ? startMix('daily') : toTab(w)} />
         {tab === 'play' && <Home go={go} />}
         {tab === 'learn' && <Learn key={learnSel ?? 'l'} initial={learnSel} start={startLesson} onResident={() => setResident(true)} />}
-        {tab === 'league' && <League onPlay={() => toTab('play')} />}
+        {tab === 'league' && <League onPlay={() => toTab('play')} onSignIn={() => toTab('you')} />}
         {tab === 'club' && <Club />}
         {tab === 'you' && <You onResident={() => setResident(true)} onSoundCheck={() => setScreen({ kind: 'sound' })} />}
       </main>
