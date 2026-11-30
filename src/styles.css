@@ -314,3 +314,8 @@ input { font: inherit; color: var(--bone) }
 .seg button.on { background: var(--bg); color: var(--bone); box-shadow: 0 2px 0 rgba(0,0,0,0.35) }
 .or-line { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--muted); font-weight: 800; font-size: 10px; letter-spacing: 0.08em }
 .or-line::before, .or-line::after { content: ''; flex: 1; height: 1px; background: var(--line) }
+
+/* records that turn: give each its own GPU layer so the grooves are drawn once and only rotated after that */
+.spinner { will-change: transform; transform: translateZ(0); backface-visibility: hidden; contain: layout paint }
+.spin { will-change: transform; backface-visibility: hidden }
+.vinyl { contain: paint }

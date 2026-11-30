@@ -396,7 +396,7 @@ class MixGame {
     }
     if ((ph === 'mix' || ph === 'ready') && this.tStart !== null) {
       const e = now - this.tStart
-      if (Math.abs(e - this.v.elapsed) >= 0.05) p.elapsed = e
+      if (Math.abs(e - this.v.elapsed) >= 0.1) p.elapsed = e
     }
     if (this.clockAt !== null && (ph === 'ready' || ph === 'mix')) {
       const left = Math.max(0, this.clockAt - now)

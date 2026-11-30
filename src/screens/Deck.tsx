@@ -17,13 +17,15 @@ export function Deck({ onExit, onNext }: { onExit: () => void; onNext: (what: 'a
 
   // spin both records from the mixer's own phase, outside React
   useEffect(() => {
-    let raf = 0
+    let raf = 0, lastA: number | null = null, lastB: number | null = null
     const f = () => {
       raf = requestAnimationFrame(f)
       const s = engine.live()
       if (!s) return
-      if (s.a.playing) for (const r of [aRef, a2Ref]) if (r.current) r.current.style.transform = `rotate(${rotOf(s.a)}deg)`
-      if (bRef.current) bRef.current.style.transform = `rotate(${s.b.playing ? rotOf(s.b) : 0}deg)`
+      const ra = s.a.playing ? Math.round(rotOf(s.a) * 4) / 4 : null
+      const rb = s.b.playing ? Math.round(rotOf(s.b) * 4) / 4 : 0
+      if (ra !== null && ra !== lastA) { lastA = ra; for (const r of [aRef, a2Ref]) if (r.current) r.current.style.transform = `rotate(${ra}deg) translateZ(0)` }
+      if (rb !== lastB && bRef.current) { lastB = rb; bRef.current.style.transform = `rotate(${rb}deg) translateZ(0)` }
     }
     f()
     return () => cancelAnimationFrame(raf)
@@ -85,7 +87,7 @@ export function Deck({ onExit, onNext }: { onExit: () => void; onNext: (what: 'a
       </div>
 
       <div className="master mobile-only">
-        <div ref={aRef}><Vinyl size={46} label={dark ? 'var(--surface2)' : 'var(--bone)'} /></div>
+        <div ref={aRef} className="spinner"><Vinyl size={46} label={dark ? 'var(--surface2)' : 'var(--bone)'} /></div>
         <div className="grow">
           <div className="mono" style={{ fontSize: 10 }}>MASTER · A</div>
           <div className="small" style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: dark ? 'var(--line)' : undefined }}>{dark ? 'Use your ears' : v.a?.title ?? '...'}</div>
@@ -97,7 +99,7 @@ export function Deck({ onExit, onNext }: { onExit: () => void; onNext: (what: 'a
         <div className="deck-side">
           <div className="card" style={{ padding: 18 }}>
             <Eyebrow c="var(--bone)">{dark ? 'LIGHTS OUT' : 'MASTER / IN THE ROOM'}</Eyebrow>
-            <div style={{ display: 'flex', justifyContent: 'center', margin: '16px 0' }}><div ref={a2Ref}><Vinyl size={170} label={dark ? 'var(--surface2)' : 'var(--bone)'}><span className="mono" style={{ fontSize: 10, color: 'var(--bg)' }}>A</span></Vinyl></div></div>
+            <div style={{ display: 'flex', justifyContent: 'center', margin: '16px 0' }}><div ref={a2Ref} className="spinner"><Vinyl size={170} label={dark ? 'var(--surface2)' : 'var(--bone)'}><span className="mono" style={{ fontSize: 10, color: 'var(--bg)' }}>A</span></Vinyl></div></div>
             <div style={{ fontWeight: 700, color: dark ? 'var(--line)' : undefined }}>{dark ? 'Use your ears' : v.a?.title}</div>
             <div className="small muted">{dark ? '\u00a0' : `${v.a?.artist} · ${v.a?.genre}`}</div>
             {lights && <div style={{ marginTop: 14 }}><Lights n={v.beatLight} big /></div>}
@@ -196,7 +198,7 @@ function Platter({ bRef, label, grabbing, touch, bOn, phase }: { bRef: React.Ref
       {touch && <div className="mono" style={{ position: 'absolute', top: 16, right: 18, color: 'var(--bone)' }}>{touch}</div>}
       <div className={'platter' + (grabbing ? ' grabbing' : '')} style={{ width: s, height: s, boxShadow: '0 0 0 10px #1A1A1D, 0 0 0 11px var(--line)' }}>
         <div className="edge" />
-        <div ref={bRef}><Vinyl size={s} label={label}><span style={{ fontFamily: 'var(--ws)', fontWeight: 900, fontSize: s * 0.08 }}>B</span></Vinyl></div>
+        <div ref={bRef} className="spinner"><Vinyl size={s} label={label}><span style={{ fontFamily: 'var(--ws)', fontWeight: 900, fontSize: s * 0.08 }}>B</span></Vinyl></div>
       </div>
       <div className="mono" style={{ position: 'absolute', bottom: 14, color: 'var(--muted)', fontSize: 10, textAlign: 'center', padding: '0 12px' }}>
         {phase === 'ready' ? 'HOLD THE RECORD, LET GO ON THE ONE' : bOn ? 'DRAG THE RECORD TO GRAB · BRUSH THE EDGE TO NUDGE' : ''}
