@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useCloud } from '../game/cloud'
+import { DailyBoard } from '../ui/DailyBoard'
 import { Days, DailyWreck, makeDrop } from '../game/core'
 import { engine } from '../game/engine'
 import { LESSONS, CHAPTERS, chapterOf, todaysEars, EARS_NAMES, lessonNo } from '../game/lessons'
@@ -29,6 +30,7 @@ export function Home({ go }: { go: Go }) {
   const earsDone = s.earsDay === Days.key()
   const weakest = ears.kind === 'faster' ? 0 : ears.kind === 'timing' ? 1 : 2
   const cloud = useCloud()
+  const [board, setBoard] = useState(false)
   const [later, setLater] = useState(() => { try { return sessionStorage.getItem('tw.later') === '1' } catch { return false } })
 
   // start downloading today's pair as soon as Play opens, so the Wreck starts fast
@@ -85,7 +87,7 @@ export function Home({ go }: { go: Go }) {
   const tray = (
     <div className="tray">
       <div className="row" style={{ gap: 10, alignItems: 'stretch' }}>
-        <button className="modekey" style={{ width: 86, height: 112, flex: 'none', alignItems: 'flex-end', justifyContent: 'center', gap: 6, paddingBottom: 32 }} onClick={() => go('you')} aria-label="Your stats">
+        <button className="modekey" style={{ width: 86, height: 112, flex: 'none', alignItems: 'flex-end', justifyContent: 'center', gap: 6, paddingBottom: 32 }} onClick={() => setBoard(true)} aria-label="Today's Daily Wreck board">
           {[18, 34, 24].map((h, i) => <span key={i} style={{ width: 10, height: h, borderRadius: 2, background: 'var(--lock)' }} />)}
         </button>
         {dailyKey}
@@ -179,6 +181,7 @@ export function Home({ go }: { go: Go }) {
         </div>
         <div className="desk-only col" style={{ flex: 1, maxWidth: 420, paddingTop: 60, gap: 14 }}>{friendsCard}{earsCard}{statsCard}</div>
       </div>
+      {board && <DailyBoard onClose={() => setBoard(false)} onPlay={() => { setBoard(false); go('daily') }} onSignIn={() => { setBoard(false); go('you') }} />}
     </div>
   )
 }

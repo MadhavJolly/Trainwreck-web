@@ -261,3 +261,16 @@ export async function leaguePlayers(league: number): Promise<RealPlayer[]> {
   if (error || !data) return []
   return (data as any[]).map(p => ({ id: p.id, name: p.name, colour: p.colour, xp: p.week_xp, streak: p.streak }))
 }
+
+export type BoardRow = { id: string; name: string | null; colour: string | null; tries: number; rode: boolean; rode_on: number | null; best_lock: number | null; best_held: number; you: boolean }
+
+/** Everyone's Daily Wreck for a day: who played, how many tries, who rode it and how fast. Null when signed out or offline. */
+export async function dailyBoard(day: string): Promise<BoardRow[] | null> {
+  if (!sb || !userId) return null
+  const { data, error } = await sb.rpc('daily_board', { p_day: day })
+  if (error || !data) return null
+  return data as BoardRow[]
+}
+
+/** Upload anything waiting right now, so a board opened straight after a run includes it. */
+export async function flush() { if (userId && pulled) await push() }
