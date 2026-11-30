@@ -27,6 +27,8 @@ export type Save = {
   week: { key: string; xp: number }
   league: number
   leagueLast: { key: string; rank: number; moved: -1 | 0 | 1; tier: number } | null
+  /** The account this device's save belongs to, once someone has logged in. */
+  owner?: string
 }
 
 const KEY = 'trainwreck.v1'

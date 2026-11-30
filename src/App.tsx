@@ -14,7 +14,7 @@ import { Onboarding } from './screens/Onboarding'
 import { League } from './screens/League'
 import { TopBar } from './ui/TopBar'
 import { settleWeek } from './game/league'
-import { startCloud } from './game/cloud'
+import { startCloud, arrivedFromEmail, useCloud, clearNotice } from './game/cloud'
 import { RecoverySheet } from './ui/Account'
 
 type Tab = 'play' | 'learn' | 'league' | 'club' | 'you'
@@ -26,14 +26,16 @@ const GLOW: Record<Tab, string> = { play: 'var(--lock)', learn: 'var(--vu)', lea
 export function App() {
   const s = useSave()
   const [ready, setReady] = useState(false)
-  const [tab, setTab] = useState<Tab>(() => (location.hash.slice(1) as Tab) || 'play')
+  const [tab, setTab] = useState<Tab>(() => { const h = location.hash.slice(1) as Tab; return (['play', 'learn', 'league', 'club', 'you'] as Tab[]).includes(h) ? h : arrivedFromEmail ? 'you' : 'play' })
+  const cloud = useCloud()
+  useEffect(() => { if (cloud.notice) { toast(cloud.notice); clearNotice() } }, [cloud.notice])
   const [screen, setScreen] = useState<Screen>({ kind: 'tab' })
   const [resident, setResident] = useState(false)
   const [learnSel, setLearnSel] = useState<number | undefined>()
 
   useEffect(() => { settleWeek(); startCloud() }, [])
   useEffect(() => { loadCrate().then(() => setReady(true)).catch(() => setReady(true)) }, [])
-  useEffect(() => { if (screen.kind === 'tab') history.replaceState(null, '', '#' + tab) }, [tab, screen])
+  useEffect(() => { if (screen.kind === 'tab' && !/access_token|error_description/.test(location.hash)) history.replaceState(null, '', location.pathname + (/error/.test(location.search) ? '' : location.search) + '#' + tab) }, [tab, screen, cloud.status])
 
   const toTab = useCallback((t: Tab) => { setTab(t); setScreen({ kind: 'tab' }); window.scrollTo(0, 0) }, [])
 

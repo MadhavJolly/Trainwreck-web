@@ -39,6 +39,13 @@ create table if not exists public.runs (
 );
 create index if not exists runs_daily on public.runs (day, mode);
 
+-- new Supabase projects don't grant table access to the API roles: without this every save fails
+grant select, insert, update on public.profiles to authenticated;
+grant select, insert, update on public.runs to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+revoke all on public.profiles from anon;
+revoke all on public.runs from anon;
+
 alter table public.profiles enable row level security;
 alter table public.runs enable row level security;
 

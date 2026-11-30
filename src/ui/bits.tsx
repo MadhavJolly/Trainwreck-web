@@ -55,10 +55,17 @@ export function Sheet({ children, onClose }: { children: ReactNode; onClose: () 
 }
 
 let toastSet: ((s: string) => void) | null = null
-export function toast(s: string) { toastSet?.(s) }
+let pendingToast: string | null = null
+/** Shows a short message. Messages sent before the toaster mounts wait for it. Longer ones stay up longer. */
+export function toast(s: string) { if (toastSet) toastSet(s); else pendingToast = s }
 export function Toaster() {
   const [t, setT] = useState('')
-  useEffect(() => { toastSet = (s) => { setT(s); window.setTimeout(() => setT(''), 2200) }; return () => { toastSet = null } }, [])
+  useEffect(() => {
+    let timer = 0
+    toastSet = (s) => { setT(s); window.clearTimeout(timer); timer = window.setTimeout(() => setT(''), Math.max(2200, s.length * 60)) }
+    if (pendingToast) { toastSet(pendingToast); pendingToast = null }
+    return () => { toastSet = null; window.clearTimeout(timer) }
+  }, [])
   return t ? <div className="toast fade-in" role="status">{t}</div> : null
 }
 

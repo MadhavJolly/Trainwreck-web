@@ -9,26 +9,48 @@ import type { Run } from './core'
  */
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
-export const sb: SupabaseClient | null = URL && KEY ? createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } }) : null
+// Read what an email link brought back before anything else touches the address bar.
+// Implicit flow: the link carries the session itself, so it works in whatever browser the email app opens.
+const arrival = (() => {
+  const h = new URLSearchParams(location.hash.slice(1)), q = new URLSearchParams(location.search)
+  const desc = h.get('error_description') ?? q.get('error_description')
+  const code = h.get('error_code') ?? q.get('error_code')
+  return { error: desc ? linkError(code, desc) : null, type: h.get('type'), auth: h.has('access_token') || !!desc }
+})()
+/** True while the address bar holds a sign-in link's tokens. The router leaves the hash alone until it's read. */
+export const arrivedFromEmail = arrival.auth
 
-type CloudState = { status: 'off' | 'out' | 'in'; email: string | null; syncing: boolean; lastSync: number | null; error: string | null; recovering: boolean }
-let state: CloudState = { status: sb ? 'out' : 'off', email: null, syncing: false, lastSync: null, error: null, recovering: false }
+export const sb: SupabaseClient | null = URL && KEY ? createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null
+
+type CloudState = { status: 'off' | 'out' | 'in'; email: string | null; syncing: boolean; lastSync: number | null; error: string | null; recovering: boolean; notice: string | null }
+let state: CloudState = { status: sb ? 'out' : 'off', email: null, syncing: false, lastSync: null, error: null, recovering: arrival.type === 'recovery', notice: arrival.error }
 const subs = new Set<() => void>()
 function set(p: Partial<CloudState>) { state = { ...state, ...p }; subs.forEach(f => f()) }
 export function useCloud() { return useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f) } }, () => state) }
 
 let userId: string | null = null
 let pulling = false
+let pulled = false            // never push before the cloud copy has been read: an offline push would overwrite it
 let pushTimer: ReturnType<typeof setTimeout> | null = null
-let pushedRunTs = 0
+let pushing: Promise<void> | null = null
+const RUNS_KEY = 'trainwreck.pushedRuns'
+const pushedRunTs = () => { try { return Number(JSON.parse(localStorage.getItem(RUNS_KEY) || '{}')[userId ?? ''] || 0) } catch { return 0 } }
+const setPushedRunTs = (ts: number) => { try { const m = JSON.parse(localStorage.getItem(RUNS_KEY) || '{}'); m[userId ?? ''] = ts; localStorage.setItem(RUNS_KEY, JSON.stringify(m)) } catch { /* private mode */ } }
+export function clearNotice() { set({ notice: null }) }
 
 /** Call once at start. Restores a session, finishes a link sign-in, and keeps the cloud copy in step with the device. */
 export function startCloud() {
   if (!sb) return
-  sb.auth.getSession().then(({ data }) => onSession(data.session))
-  sb.auth.onAuthStateChange((e, session) => { if (e === 'PASSWORD_RECOVERY') set({ recovering: true }); onSession(session) })
-  store.subscribe(() => { if (userId && !pulling) schedulePush() })
-  window.addEventListener('online', () => { if (userId) schedulePush(0) })
+  sb.auth.getSession().then(({ data, error }) => {
+    if (error && !state.notice) set({ notice: linkError(null, error.message) })
+    onSession(data.session)
+    if (arrival.type === 'signup' && data.session) set({ notice: "Email confirmed. You're in." })
+    // leave no tokens or error text sitting in the address bar
+    if (/access_token|error_description/.test(location.hash) || /error_description/.test(location.search)) history.replaceState(null, '', location.pathname + '#you')
+  })
+  sb.auth.onAuthStateChange((e, session) => { if (e === 'PASSWORD_RECOVERY') set({ recovering: true }); setTimeout(() => onSession(session), 0) })
+  store.subscribe(() => { if (userId && pulled && !pulling) schedulePush() })
+  window.addEventListener('online', () => { if (userId) { if (pulled) schedulePush(0); else pull() } })
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && userId) push() })
 }
 
@@ -36,10 +58,9 @@ async function onSession(session: Session | null) {
   const id = session?.user.id ?? null
   if (id === userId) return
   userId = id
-  if (!id) { set({ status: 'out', email: null }); return }
+  pulled = false
+  if (!id) { set({ status: 'out', email: null, error: null, recovering: false }); return }
   set({ status: 'in', email: session!.user.email ?? null })
-  // tidy the ?code= a sign-in link leaves behind
-  if (location.search.includes('code=')) history.replaceState(null, '', location.pathname + location.hash)
   await pull()
 }
 
@@ -48,7 +69,7 @@ const back = () => location.origin + location.pathname
 export async function signUp(email: string, password: string) {
   if (!sb) return { error: 'Accounts are not switched on yet.', confirm: false }
   const { data, error } = await sb.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: back() } })
-  if (error) return { error: friendly(error.message), confirm: false }
+  if (error) return { error: friendly(error), confirm: false }
   // Supabase hides existing accounts: it answers "ok" but the user comes back with no identities
   if (data.user && (data.user.identities?.length ?? 0) === 0) return { error: 'There is already an account with that email. Log in, or tap Forgot password to set one.', confirm: false }
   // no session back means Supabase wants the email confirmed first
@@ -58,20 +79,20 @@ export async function signUp(email: string, password: string) {
 export async function logIn(email: string, password: string) {
   if (!sb) return { error: 'Accounts are not switched on yet.' }
   const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password })
-  return { error: error ? friendly(error.message) : null }
+  return { error: error ? friendly(error) : null }
 }
 
 export async function sendReset(email: string) {
   if (!sb) return { error: 'Accounts are not switched on yet.' }
   const { error } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: back() })
-  return { error: error ? friendly(error.message) : null }
+  return { error: error ? friendly(error) : null }
 }
 
 export async function setNewPassword(password: string) {
   if (!sb) return { error: 'Accounts are not switched on yet.' }
   const { error } = await sb.auth.updateUser({ password })
   if (!error) set({ recovering: false })
-  return { error: error ? friendly(error.message) : null }
+  return { error: error ? friendly(error) : null }
 }
 
 export type Provider = 'apple' | 'google'
@@ -91,22 +112,44 @@ export async function providers(): Promise<Provider[]> {
 export async function signInWith(provider: Provider) {
   if (!sb) return { error: 'Accounts are not switched on yet.' }
   const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } })
-  return { error: error ? friendly(error.message) : null }
+  return { error: error ? friendly(error) : null }
 }
 
 export async function signOut() {
   if (!sb) return
   await push()
+  pulled = false
   await sb.auth.signOut()
+  // the next person on this device starts clean, so their account never picks up yours
+  const s = store.get()
+  store.reset()
+  store.set({ onboarded: true, lagMs: s.lagMs, feltTap: s.feltTap, haptics: s.haptics })
 }
 
-function friendly(m: string) {
+function linkError(code: string | null, desc: string) {
+  if (code === 'otp_expired' || /expired|invalid/i.test(desc)) return 'That email link has expired or was already used. Log in, or ask for a new one.'
+  return desc.replace(/\+/g, ' ')
+}
+
+type AuthErr = { message: string; code?: string; status?: number }
+function friendly(e: AuthErr | string) {
+  const m = typeof e === 'string' ? e : e.message
+  const code = typeof e === 'string' ? undefined : e.code
+  if (code === 'email_address_invalid' || /email address .* is invalid/i.test(m)) return "That email address doesn't look real. Check it and try again."
+  if (code === 'email_address_not_authorized') return "We can't send email to that address yet. Try again later, or use Google."
+  if (code === 'over_email_send_rate_limit' || /email rate limit/i.test(m)) return 'Too many emails sent in the last hour. Try again a bit later.'
+  if (code === 'weak_password') return 'Pick a stronger password: 8+ characters, not something common.'
+  if (code === 'same_password') return "That's your current password. Pick a new one."
+  if (code === 'user_already_exists' || code === 'email_exists') return 'There is already an account with that email. Log in instead.'
+  if (code === 'email_not_confirmed') return 'Confirm your email first. The link is in your inbox.'
+  if (/error sending/i.test(m)) return "We couldn't send the email just now. Try again in a minute."
+  if (/failed to fetch|network/i.test(m)) return "Can't reach the server. Check your connection."
   if (/invalid login credentials/i.test(m)) return "That email and password don't match. Try again, or reset your password."
   if (/email not confirmed/i.test(m)) return 'Confirm your email first. The link is in your inbox.'
   if (/already registered|already exists/i.test(m)) return 'There is already an account with that email. Log in instead.'
   if (/password should be|at least/i.test(m)) return 'Passwords need at least 8 characters.'
   if (/rate|seconds/i.test(m)) return 'Too many tries. Give it a minute and try again.'
-  if (/expired|invalid/i.test(m)) return 'That link has expired. Ask for a new one.'
+  if (/otp_expired|link is invalid|has expired/i.test(m)) return 'That link has expired. Ask for a new one.'
   return m
 }
 
@@ -131,26 +174,38 @@ export function merge(a: Save, b: Save): Save {
     xp: Math.max(a.xp, b.xp), level: id.level,
     bestEndless: Math.max(a.bestEndless, b.bestEndless), bestHeat: Math.max(a.bestHeat ?? 0, b.bestHeat ?? 0),
     bestLesson: { ...b.bestLesson, ...a.bestLesson },
-    league: Math.max(a.league ?? 0, b.league ?? 0),
-    leagueLast: a.leagueLast ?? b.leagueLast,
+    // the league follows whichever copy has seen the latest week settle, so a drop isn't undone
+    league: (later(a.week.key, b.week.key) === a.week.key ? a.league : b.league) ?? 0,
+    leagueLast: (a.leagueLast?.key ?? '') >= (b.leagueLast?.key ?? '') ? a.leagueLast : b.leagueLast,
   }
 }
 
 async function pull() {
   if (!sb || !userId) return
+  const me = userId
   set({ syncing: true, error: null })
   pulling = true
   try {
-    const { data, error } = await sb.from('profiles').select('save').eq('id', userId).maybeSingle()
+    const { data, error } = await sb.from('profiles').select('save').eq('id', me).maybeSingle()
     if (error) throw error
+    if (me !== userId) return
     const local = store.get()
-    if (data?.save) {
-      const remote = { ...local, ...(data.save as Save) }
-      store.set(local.onboarded ? merge(local, remote) : remote)
+    const remote = data?.save && Object.keys(data.save).length ? { ...local, ...(data.save as Save) } : null
+    if (remote) {
+      // this device's save belongs to someone else: take the account's, don't blend two people
+      const foreign = local.owner && local.owner !== me
+      store.set({ ...(foreign || !local.onboarded ? remote : merge(local, remote)), owner: me })
+    } else if (local.owner && local.owner !== me) {
+      // a brand-new account on a device someone else used: start them clean
+      const s = store.get(); store.reset(); store.set({ onboarded: true, lagMs: s.lagMs, feltTap: s.feltTap, haptics: s.haptics, owner: me })
+    } else {
+      store.set({ owner: me })
     }
+    pulled = true
   } catch (e: any) { set({ error: 'Could not reach your save. Playing offline for now.' }); console.warn(e) }
   finally { pulling = false; set({ syncing: false }) }
-  await push()
+  if (pulled) await push()
+  else setTimeout(() => { if (userId === me && !pulled) pull() }, 20000)
 }
 
 function schedulePush(ms = 1500) {
@@ -158,28 +213,41 @@ function schedulePush(ms = 1500) {
   pushTimer = setTimeout(push, ms)
 }
 
-async function push() {
-  if (!sb || !userId) return
+async function push(): Promise<void> {
+  if (!sb || !userId || !pulled) return
   if (pushTimer) { clearTimeout(pushTimer); pushTimer = null }
+  if (pushing) { await pushing; schedulePush(0); return }
+  pushing = pushNow().finally(() => { pushing = null })
+  return pushing
+}
+
+async function pushNow() {
+  const me = userId!
   const s = store.get()
+  if (s.owner && s.owner !== me) return
   const wk = weekKey()
   set({ syncing: true })
   try {
-    const { error } = await sb.from('profiles').upsert({
-      id: userId, name: s.name || null, colour: s.colour, xp: s.xp, level: s.level, streak: s.streak.count,
+    const { error } = await sb!.from('profiles').upsert({
+      id: me, name: s.name || null, colour: s.colour, xp: s.xp, level: s.level, streak: s.streak.count,
       best_endless: s.bestEndless, league: s.league ?? 0, week_key: wk, week_xp: s.week.key === wk ? s.week.xp : 0,
       save: s, updated_at: new Date().toISOString(),
     })
     if (error) throw error
-    const fresh = s.runs.filter(r => r.ts > pushedRunTs)
-    if (fresh.length) {
-      const rows = fresh.map(r => ({ user_id: userId, ts: r.ts, day: r.day, mode: r.mode, seed: r.seed, lock_s: r.lock, held: r.held, time_s: r.time, grade: r.grade, score: r.score ?? r.pts, mixes: r.mixes ?? null, try_no: r.tryNo ?? null, lesson_id: r.lessonId ?? null, passed: r.passed ?? null, run: r }))
-      const { error: e2 } = await sb.from('runs').upsert(rows, { onConflict: 'user_id,ts', ignoreDuplicates: true })
+    const since = pushedRunTs()
+    const fresh = s.runs.filter(r => r.ts > since)
+    for (let i = 0; i < fresh.length; i += 100) {
+      const rows = fresh.slice(i, i + 100).map(r => ({ user_id: me, ts: r.ts, day: r.day, mode: r.mode, seed: r.seed, lock_s: r.lock, held: r.held, time_s: r.time, grade: r.grade, score: r.score ?? r.pts, mixes: r.mixes ?? null, try_no: r.tryNo ?? null, lesson_id: r.lessonId ?? null, passed: r.passed ?? null, run: r }))
+      const { error: e2 } = await sb!.from('runs').upsert(rows, { onConflict: 'user_id,ts', ignoreDuplicates: true })
       if (e2) throw e2
-      pushedRunTs = Math.max(...fresh.map(r => r.ts))
     }
+    if (fresh.length) setPushedRunTs(Math.max(...fresh.map(r => r.ts)))
     set({ syncing: false, lastSync: Date.now(), error: null })
-  } catch (e: any) { set({ syncing: false, error: navigator.onLine ? 'Could not save to your account. Retrying.' : null }); console.warn(e); if (navigator.onLine) schedulePush(15000) }
+  } catch (e: any) {
+    console.warn(e)
+    set({ syncing: false, error: navigator.onLine ? 'Could not save to your account. Retrying.' : 'Offline. Saving when you are back.' })
+    if (navigator.onLine) schedulePush(15000)
+  }
 }
 
 export type RealPlayer = { id: string; name: string | null; colour: string; xp: number; streak: number }
