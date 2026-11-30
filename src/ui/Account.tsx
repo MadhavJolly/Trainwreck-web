@@ -43,9 +43,9 @@ export function AccountCard() {
 
   return (
     <div className="card">
-      <Eyebrow>SAVE YOUR PROGRESS</Eyebrow>
+      <Eyebrow>SIGN UP OR SIGN IN</Eyebrow>
       {!sent ? <>
-        <div className="small" style={{ marginTop: 6 }}>Sign in with your email to keep your streak and XP on any device, and play in a real league.</div>
+        <div className="small" style={{ marginTop: 6 }}>Same steps either way. Pop in your email, we send you a code, you're in. Your streak and XP then follow you to any device.</div>
         {ps.length > 0 && <div className="col" style={{ gap: 8, marginTop: 12 }}>
           {ps.includes('apple') && <Key size="md" tone="bone" onClick={async () => { const { error } = await signInWith('apple'); if (error) setErr(error) }}>CONTINUE WITH APPLE</Key>}
           {ps.includes('google') && <Key size="md" onClick={async () => { const { error } = await signInWith('google'); if (error) setErr(error) }}>CONTINUE WITH GOOGLE</Key>}

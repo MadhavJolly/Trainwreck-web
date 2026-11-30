@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { useCloud } from '../game/cloud'
 import { Days, DailyWreck, makeDrop } from '../game/core'
 import { engine } from '../game/engine'
 import { LESSONS, CHAPTERS, chapterOf, todaysEars, EARS_NAMES, lessonNo } from '../game/lessons'
@@ -27,6 +28,8 @@ export function Home({ go }: { go: Go }) {
   const ears = todaysEars(s.skills)
   const earsDone = s.earsDay === Days.key()
   const weakest = ears.kind === 'faster' ? 0 : ears.kind === 'timing' ? 1 : 2
+  const cloud = useCloud()
+  const [later, setLater] = useState(() => { try { return sessionStorage.getItem('tw.later') === '1' } catch { return false } })
 
   // start downloading today's pair as soon as Play opens, so the Wreck starts fast
   useEffect(() => {
@@ -156,6 +159,15 @@ export function Home({ go }: { go: Go }) {
 
   return (
     <div className="fade-in">
+      {cloud.status === 'out' && !later && (
+        <div className="card row" style={{ gap: 12, marginBottom: 14 }}>
+          <div className="grow"><div style={{ fontWeight: 800 }}>Make an account</div><div className="small muted">Keep your streak and XP, play on any device and race real people in the League.</div></div>
+          <div className="col" style={{ gap: 2, width: 128 }}>
+            <Key size="sm" tone="bone" onClick={() => go('you')}>SIGN UP</Key>
+            <button className="text-btn" style={{ height: 30, fontSize: 12 }} onClick={() => { setLater(true); try { sessionStorage.setItem('tw.later', '1') } catch { /* private */ } }}>LATER</button>
+          </div>
+        </div>
+      )}
       <div className="row" style={{ gap: 36, alignItems: 'flex-start', marginTop: 4 }}>
         <div className="col grow" style={{ maxWidth: 620, gap: 14 }}>
           <div className="desk-only"><div className="mono muted" style={{ fontSize: 12 }}>{Days.long()}</div><h1 className="h1" style={{ fontSize: 44, margin: '4px 0 6px' }}>TODAY'S WRECK</h1></div>
