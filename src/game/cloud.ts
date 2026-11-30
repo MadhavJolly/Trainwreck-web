@@ -49,6 +49,8 @@ export async function signUp(email: string, password: string) {
   if (!sb) return { error: 'Accounts are not switched on yet.', confirm: false }
   const { data, error } = await sb.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: back() } })
   if (error) return { error: friendly(error.message), confirm: false }
+  // Supabase hides existing accounts: it answers "ok" but the user comes back with no identities
+  if (data.user && (data.user.identities?.length ?? 0) === 0) return { error: 'There is already an account with that email. Log in, or tap Forgot password to set one.', confirm: false }
   // no session back means Supabase wants the email confirmed first
   return { error: null, confirm: !data.session }
 }
