@@ -144,7 +144,7 @@ export type RealPlayer = { id: string; name: string | null; colour: string; xp: 
 /** Signed-in players in your league this week. Empty when signed out or offline. */
 export async function leaguePlayers(league: number): Promise<RealPlayer[]> {
   if (!sb || !userId) return []
-  const { data, error } = await sb.from('players').select('id,name,colour,week_xp,streak').eq('league', league).eq('week_key', weekKey()).neq('id', userId).order('week_xp', { ascending: false }).limit(29)
+  const { data, error } = await sb.rpc('league_table', { p_league: league, p_week: weekKey() })
   if (error || !data) return []
-  return data.map(p => ({ id: p.id, name: p.name, colour: p.colour, xp: p.week_xp, streak: p.streak }))
+  return (data as any[]).map(p => ({ id: p.id, name: p.name, colour: p.colour, xp: p.week_xp, streak: p.streak }))
 }

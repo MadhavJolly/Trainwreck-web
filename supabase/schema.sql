@@ -50,15 +50,21 @@ drop policy if exists "own runs" on public.runs;
 create policy "own runs" on public.runs for all to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
--- what everyone else sees of you: name, colour and league numbers. Never the save.
-create or replace view public.players as
-  select id, name, colour, xp, streak, league, week_key, week_xp, updated_at
-  from public.profiles;
-revoke all on public.players from anon;
-grant select on public.players to authenticated;
+-- what other players can see: name, colour and league numbers, never the save
+create or replace function public.league_table(p_league smallint, p_week text)
+returns table (id uuid, name text, colour text, week_xp integer, streak integer)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.name, p.colour, p.week_xp, p.streak
+  from public.profiles p
+  where p.league = p_league and p.week_key = p_week and p.id <> (select auth.uid())
+  order by p.week_xp desc
+  limit 29;
+$$;
+revoke all on function public.league_table(smallint, text) from public, anon;
+grant execute on function public.league_table(smallint, text) to authenticated;
 
 -- light sanity check so the league can't be topped with a typed-in number
-create or replace function public.clamp_profile() returns trigger language plpgsql as $$
+create or replace function public.clamp_profile() returns trigger language plpgsql set search_path = '' as $$
 begin
   if new.week_xp > 5000 then new.week_xp := 5000; end if;
   if new.week_xp < 0 then new.week_xp := 0; end if;
