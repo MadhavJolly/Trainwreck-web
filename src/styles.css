@@ -307,3 +307,10 @@ input { font: inherit; color: var(--bone) }
 @media (prefers-reduced-motion: reduce) { .start-flag { animation: none } }
 
 .real-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--lock); margin-left: 7px; vertical-align: middle }
+
+/* account: sign up / log in switch */
+.seg { display: flex; padding: 4px; gap: 4px; border-radius: 14px; background: var(--surface2) }
+.seg button { flex: 1; height: 40px; border-radius: 10px; font-weight: 800; font-size: 13px; letter-spacing: 0.06em; color: var(--muted) }
+.seg button.on { background: var(--bg); color: var(--bone); box-shadow: 0 2px 0 rgba(0,0,0,0.35) }
+.or-line { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--muted); font-weight: 800; font-size: 10px; letter-spacing: 0.08em }
+.or-line::before, .or-line::after { content: ''; flex: 1; height: 1px; background: var(--line) }

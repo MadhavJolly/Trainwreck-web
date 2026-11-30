@@ -5,14 +5,14 @@ import type { Run } from './core'
 
 /**
  * Accounts and cloud saves (Supabase). With no keys set the game runs exactly as before, saved on the device only.
- * Signing in is an emailed code (works inside the home-screen app) or the link in the same email.
+ * Sign up and log in with email and password, or Google once it's switched on in Supabase.
  */
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 export const sb: SupabaseClient | null = URL && KEY ? createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } }) : null
 
-type CloudState = { status: 'off' | 'out' | 'in'; email: string | null; syncing: boolean; lastSync: number | null; error: string | null }
-let state: CloudState = { status: sb ? 'out' : 'off', email: null, syncing: false, lastSync: null, error: null }
+type CloudState = { status: 'off' | 'out' | 'in'; email: string | null; syncing: boolean; lastSync: number | null; error: string | null; recovering: boolean }
+let state: CloudState = { status: sb ? 'out' : 'off', email: null, syncing: false, lastSync: null, error: null, recovering: false }
 const subs = new Set<() => void>()
 function set(p: Partial<CloudState>) { state = { ...state, ...p }; subs.forEach(f => f()) }
 export function useCloud() { return useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f) } }, () => state) }
@@ -26,7 +26,7 @@ let pushedRunTs = 0
 export function startCloud() {
   if (!sb) return
   sb.auth.getSession().then(({ data }) => onSession(data.session))
-  sb.auth.onAuthStateChange((_e, session) => onSession(session))
+  sb.auth.onAuthStateChange((e, session) => { if (e === 'PASSWORD_RECOVERY') set({ recovering: true }); onSession(session) })
   store.subscribe(() => { if (userId && !pulling) schedulePush() })
   window.addEventListener('online', () => { if (userId) schedulePush(0) })
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && userId) push() })
@@ -43,15 +43,32 @@ async function onSession(session: Session | null) {
   await pull()
 }
 
-export async function sendCode(email: string) {
+const back = () => location.origin + location.pathname
+
+export async function signUp(email: string, password: string) {
+  if (!sb) return { error: 'Accounts are not switched on yet.', confirm: false }
+  const { data, error } = await sb.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: back() } })
+  if (error) return { error: friendly(error.message), confirm: false }
+  // no session back means Supabase wants the email confirmed first
+  return { error: null, confirm: !data.session }
+}
+
+export async function logIn(email: string, password: string) {
   if (!sb) return { error: 'Accounts are not switched on yet.' }
-  const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } })
+  const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password })
   return { error: error ? friendly(error.message) : null }
 }
 
-export async function verifyCode(email: string, code: string) {
+export async function sendReset(email: string) {
   if (!sb) return { error: 'Accounts are not switched on yet.' }
-  const { error } = await sb.auth.verifyOtp({ email: email.trim(), token: code.replace(/\s/g, ''), type: 'email' })
+  const { error } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: back() })
+  return { error: error ? friendly(error.message) : null }
+}
+
+export async function setNewPassword(password: string) {
+  if (!sb) return { error: 'Accounts are not switched on yet.' }
+  const { error } = await sb.auth.updateUser({ password })
+  if (!error) set({ recovering: false })
   return { error: error ? friendly(error.message) : null }
 }
 
@@ -82,8 +99,12 @@ export async function signOut() {
 }
 
 function friendly(m: string) {
-  if (/rate|seconds/i.test(m)) return 'Too many tries. Give it a minute, then send again.'
-  if (/expired|invalid/i.test(m)) return "That code didn't work. Check it, or send a new one."
+  if (/invalid login credentials/i.test(m)) return "That email and password don't match. Try again, or reset your password."
+  if (/email not confirmed/i.test(m)) return 'Confirm your email first. The link is in your inbox.'
+  if (/already registered|already exists/i.test(m)) return 'There is already an account with that email. Log in instead.'
+  if (/password should be|at least/i.test(m)) return 'Passwords need at least 8 characters.'
+  if (/rate|seconds/i.test(m)) return 'Too many tries. Give it a minute and try again.'
+  if (/expired|invalid/i.test(m)) return 'That link has expired. Ask for a new one.'
   return m
 }
 
