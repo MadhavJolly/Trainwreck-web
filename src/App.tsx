@@ -79,6 +79,8 @@ export function App() {
   }
 
   if (!ready) return <div className="ob" style={{ justifyContent: 'center', alignItems: 'center' }}><Logo stacked /></div>
+  // arriving from a reset-password email: set the new password before anything else, tutorial included
+  if (cloud.recovering) return <><div className="app" /><RecoverySheet /><Toaster /></>
   if (!s.onboarded) return <><Onboarding done={() => toTab('play')} /><Toaster /></>
   if (screen.kind === 'sound') return <><Onboarding only="sound" done={() => toTab('you')} /><Toaster /></>
   if (screen.kind === 'deck') return <><Deck onExit={() => { game.leave(); toTab(tab) }} onNext={afterRun} /><Toaster /></>

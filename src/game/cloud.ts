@@ -43,6 +43,8 @@ export function startCloud() {
   if (!sb) return
   sb.auth.getSession().then(({ data, error }) => {
     if (error && !state.notice) set({ notice: linkError(null, error.message) })
+    // a reset link that didn't produce a session (expired or used) can't set a password: say so instead
+    if (state.recovering && !data.session) set({ recovering: false, notice: state.notice ?? 'That reset link has expired. Ask for a new one from Log in.' })
     onSession(data.session)
     if (arrival.type === 'signup' && data.session) set({ notice: "Email confirmed. You're in." })
     // leave no tokens or error text sitting in the address bar

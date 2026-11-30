@@ -104,12 +104,12 @@ export function RecoverySheet() {
   return (
     <Sheet onClose={() => {}}>
       <h2 className="h2">SET A NEW PASSWORD</h2>
-      <div className="small muted" style={{ marginTop: 6 }}>For {c.email}</div>
+      <div className="small muted" style={{ marginTop: 6 }}>{c.email ? `For ${c.email}. Pick one you'll remember, then you're in.` : 'One sec, checking your link…'}</div>
       <form onSubmit={e => { e.preventDefault(); save() }}>
         <input className="field" style={{ marginTop: 14 }} type="password" autoComplete="new-password" autoFocus placeholder="New password (8+ characters)" aria-label="New password" value={pw} onChange={e => setPw(e.target.value)} />
       </form>
       {err && <div className="small" style={{ color: 'var(--red)', marginTop: 8 }}>{err}</div>}
-      <div style={{ marginTop: 14 }}><Key tone="bone" disabled={busy} onClick={save}>{busy ? 'SAVING…' : 'SAVE PASSWORD'}</Key></div>
+      <div style={{ marginTop: 14 }}><Key tone="bone" disabled={busy || c.status !== 'in'} onClick={save}>{busy ? 'SAVING…' : 'SAVE PASSWORD'}</Key></div>
     </Sheet>
   )
 }
