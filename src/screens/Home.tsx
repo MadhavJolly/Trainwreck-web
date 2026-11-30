@@ -152,7 +152,7 @@ export function Home({ go }: { go: Go }) {
           <div className="h3" style={{ fontSize: 16, color: /\d/.test(f.val[0]) ? 'var(--lock)' : f.val === 'WRECKED' ? 'var(--red)' : 'var(--muted)' }}>{f.val}</div>
         </div>
       ))}
-      <div className="preview-note" style={{ margin: '8px 0 10px' }}>Sample friends. Real friends arrive with accounts.</div>
+      <div className="preview-note" style={{ margin: '8px 0 10px' }}>Sample friends for now. Adding real friends is coming next.</div>
       <Key size="sm" onClick={() => share(`Learn to beatmatch by ear with me on Trainwreck. Today's pair is waiting: ${appUrl()}`)}>CHALLENGE A FRIEND</Key>
     </div>
   )

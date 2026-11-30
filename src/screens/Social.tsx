@@ -34,7 +34,7 @@ export function Club() {
         <h1 className="h1" style={{ fontSize: 34 }}>THE CLUB</h1>
         <span className="chip mono" style={{ fontSize: 10 }}>PREVIEW</span>
       </div>
-      <div className="preview-note" style={{ marginBottom: 14 }}>This is how the Club will look. The people and messages here are samples: chat opens when accounts do.</div>
+      <div className="preview-note" style={{ marginBottom: 14 }}>This is how the Club will look. The people and messages here are samples. Real chat is coming next.</div>
       <div className="row" style={{ gap: 24, alignItems: 'flex-start' }}>
         <div className="col" style={{ width: 280, flexShrink: 0, gap: 8 }}>
           {ROOMS.map(r => (
@@ -84,7 +84,7 @@ function Room({ room, played }: { room: string; played: boolean }) {
             </div>
           </div>
         ))}
-      <div className="row"><div className="field grow" style={{ display: 'flex', alignItems: 'center', color: 'var(--off-ink)', fontSize: 14, fontWeight: 500, height: 46 }}>Chat opens with accounts</div></div>
+      <div className="row"><div className="field grow" style={{ display: 'flex', alignItems: 'center', color: 'var(--off-ink)', fontSize: 14, fontWeight: 500, height: 46 }}>Chat is coming soon</div></div>
     </div>
   )
 }
@@ -115,7 +115,7 @@ export function You({ onResident, onSoundCheck }: { onResident: () => void; onSo
           <div className="card">
             <div className="row" style={{ justifyContent: 'space-between' }}><Eyebrow>FRIENDS</Eyebrow><span className="chip mono" style={{ fontSize: 9, height: 22 }}>PREVIEW</span></div>
             {SAMPLE_FRIENDS.map(f => <div key={f.name} className="row" style={{ padding: '8px 0' }}><Avatar name={f.name} colour={f.colour} size={30} /><div className="grow"><div className="row" style={{ gap: 6 }}><b className="small">{f.name}</b>{f.res && <span className="tag-res">RES</span>}</div><div style={{ fontSize: 11 }} className="muted">{f.sub}</div></div></div>)}
-            <div className="preview-note" style={{ margin: '6px 0 12px' }}>Samples. Adding friends, messages and challenges arrive with accounts.</div>
+            <div className="preview-note" style={{ margin: '6px 0 12px' }}>Samples for now. Adding friends, messages and challenges is coming next.</div>
             <Key size="sm" onClick={() => share(`Learn to beatmatch by ear with me on Trainwreck: ${appUrl()}`)}>COPY MY INVITE</Key>
           </div>
           <div className="card">

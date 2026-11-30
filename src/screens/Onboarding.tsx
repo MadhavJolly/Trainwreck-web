@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCloud } from '../game/cloud'
+import { AccountCard } from '../ui/Account'
 import { engine } from '../game/engine'
 import { haptics } from '../game/haptics'
 import { store, useSave, loadCrate } from '../game/store'
@@ -59,24 +61,7 @@ export function Onboarding({ done, only }: { done: () => void; only?: 'sound' })
 
   if (step === 3) return <Deck onExit={() => { game.leave(); setStep(2) }} onNext={() => { game.leave(); setStep(4) }} />
 
-  if (step === 4) return (
-    <div className="ob fade-in">
-      {progress}
-      <div style={{ flex: 1 }} />
-      <div className="locked-flash sweep">KEEP IT.</div>
-      <div className="muted" style={{ fontSize: 17 }}>Save your progress and today's streak. It takes ten seconds, and it's how friends find you.</div>
-      <div className="col" style={{ gap: 0 }}>
-        <Key disabled>Continue with Apple</Key>
-        <div style={{ height: 8 }} />
-        <Key disabled>Continue with Google</Key>
-        <div style={{ height: 8 }} />
-        <Key disabled>Continue with email</Key>
-      </div>
-      <div className="preview-note">Accounts open soon. Until then everything saves in this browser, and moves to your account when you make one.</div>
-      <div style={{ flex: 1 }} />
-      <Key tone="lime" size="lg" onClick={() => setStep(5)}>CONTINUE</Key>
-    </div>
-  )
+  if (step === 4) return <SaveStep progress={progress} next={() => setStep(5)} />
 
   if (step === 5) {
     const ok = /^[a-z0-9_]{3,16}$/.test(name)
@@ -97,11 +82,11 @@ export function Onboarding({ done, only }: { done: () => void; only?: 'sound' })
       {progress}
       <Eyebrow c="var(--lock)">STEP 5 · BRING SOMEONE</Eyebrow>
       <h1 className="h1">MIX WITH A MATE</h1>
-      <div className="muted">Send your link. When accounts open, the people who joined through it become your friends and your streaks run together.</div>
+      <div className="muted">Send your link and get a mate mixing too. Friends and shared streaks are coming next.</div>
       <div className="card">
         <div className="row"><div className="grow"><div style={{ fontWeight: 700 }}>Daily Wreck reminder</div><div className="small muted">One nudge in the evening if you haven't played</div></div><Toggle on={remind} onChange={setRemind} label="Daily Wreck reminder" /></div>
         <div className="row" style={{ marginTop: 14 }}><div className="grow"><div style={{ fontWeight: 700 }}>Friends</div><div className="small muted">When a friend challenges or messages you</div></div><Toggle on={friends} onChange={setFriends} label="Friend notifications" /></div>
-        <div className="small muted" style={{ marginTop: 10 }}>Reminders switch on with accounts. Your choice is saved.</div>
+        <div className="small muted" style={{ marginTop: 10 }}>Reminders are coming soon. Your choice is saved.</div>
       </div>
       <div style={{ flex: 1 }} />
       <Key tone="lime" size="lg" onClick={() => share(`Learn to beatmatch by ear with me on Trainwreck${s.name ? ' (I\'m @' + s.name + ')' : ''}: ${appUrl()}`)}>SEND MY INVITE</Key>
@@ -179,5 +164,24 @@ function SoundCheck({ onDone }: { onDone: () => void }) {
       <div style={{ flex: 1 }} />
       <button className="mono muted" style={{ padding: 8 }} onClick={() => { store.set({ lagMs: 0 }); clearTimeout(timer.current); onDone() }}>SKIP THE SOUND CHECK</button>
     </>
+  )
+}
+
+/** Step 4: make an account right after the first lock, or skip and keep playing on this device. */
+function SaveStep({ progress, next }: { progress: ReactNode; next: () => void }) {
+  const c = useCloud()
+  useEffect(() => { if (c.status === 'in') { const t = setTimeout(next, 900); return () => clearTimeout(t) } }, [c.status])
+  return (
+    <div className="ob fade-in">
+      {progress}
+      <div className="locked-flash sweep">KEEP IT.</div>
+      <div className="muted" style={{ fontSize: 17 }}>Make an account to save your progress and today's streak, and to race real people in the League.</div>
+      {c.status === 'off'
+        ? <div className="preview-note">Everything saves in this browser for now.</div>
+        : c.status === 'in' ? <div className="card" style={{ color: 'var(--lock)', fontWeight: 700 }}>You're in. Saved to {c.email}.</div>
+        : <AccountCard />}
+      <div style={{ flex: 1 }} />
+      {c.status === 'in' ? <Key tone="lime" size="lg" onClick={next}>CONTINUE</Key> : <button className="text-btn" onClick={next}>SKIP FOR NOW</button>}
+    </div>
   )
 }
