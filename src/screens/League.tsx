@@ -45,7 +45,7 @@ export function League({ onPlay, onSignIn }: { onPlay: () => void; onSignIn: () 
           <h1 className="h1" style={{ fontSize: 34 }}>{tier.name.toUpperCase()} LEAGUE</h1>
           <div className="mono muted row" style={{ gap: 6, marginTop: 6 }}>{Icon.clock}{timeLeft(now)} LEFT</div>
         </div>
-        <span className="chip mono" style={{ fontSize: 10 }}>{real.length ? `${real.length + 1} REAL` : 'PREVIEW'}</span>
+        <span className="chip mono" style={{ fontSize: 10 }}>{cloud.status === 'in' ? `${real.length + 1} REAL` : 'PREVIEW'}</span>
       </div>
 
       <div className="tier-row" aria-label={`League ${s.league + 1} of ${TIERS.length}`}>
@@ -90,7 +90,9 @@ export function League({ onPlay, onSignIn }: { onPlay: () => void; onSignIn: () 
               </div>
             )
           })}
-          <div className="preview-note" style={{ marginTop: 14 }}>{real.length ? 'Green dots are real players. The rest are stand-ins until more people join.' : 'Sample players for now. Sign in and real players show up here.'}</div>
+          <div className="preview-note" style={{ marginTop: 14 }}>{cloud.status !== 'in' ? 'Sample players for now. Log in and real players show up here.'
+            : real.length ? 'Green dots are real players. The rest are stand-ins until more people join.'
+            : `You're the only real player in ${tier.name} this week so far. Everyone else here is a stand-in. Friends who sign up and play this week show up with a green dot.`}</div>
         </div>
         <div className="desk-only col" style={{ flex: 1, maxWidth: 380, gap: 14, position: 'sticky', top: 22 }}>
           <YourWeek me={me} zone={myZone} xp={s.week.xp} onPlay={onPlay} />
