@@ -55,6 +55,26 @@ export async function verifyCode(email: string, code: string) {
   return { error: error ? friendly(error.message) : null }
 }
 
+export type Provider = 'apple' | 'google'
+let providerCache: Provider[] | null = null
+/** Which one-tap sign-ins are switched on in Supabase. Buttons only show for these. */
+export async function providers(): Promise<Provider[]> {
+  if (!URL || !KEY) return []
+  if (providerCache) return providerCache
+  try {
+    const r = await fetch(`${URL}/auth/v1/settings`, { headers: { apikey: KEY } })
+    const j = await r.json()
+    providerCache = (['apple', 'google'] as Provider[]).filter(p => j?.external?.[p])
+  } catch { providerCache = [] }
+  return providerCache
+}
+
+export async function signInWith(provider: Provider) {
+  if (!sb) return { error: 'Accounts are not switched on yet.' }
+  const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } })
+  return { error: error ? friendly(error.message) : null }
+}
+
 export async function signOut() {
   if (!sb) return
   await push()

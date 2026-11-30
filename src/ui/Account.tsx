@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { sendCode, verifyCode, signOut, useCloud } from '../game/cloud'
+import { useEffect, useState } from 'react'
+import { sendCode, verifyCode, signOut, useCloud, providers, signInWith, type Provider } from '../game/cloud'
 import { Eyebrow, Key, toast } from './bits'
 
 /** Sign in with an emailed code. The link in the same email works too, when it opens in this browser. */
@@ -11,6 +11,8 @@ export function AccountCard() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [out, setOut] = useState(false)
+  const [ps, setPs] = useState<Provider[]>([])
+  useEffect(() => { providers().then(setPs) }, [])
   if (c.status === 'off') return null
 
   if (c.status === 'in') return (
@@ -44,8 +46,13 @@ export function AccountCard() {
       <Eyebrow>SAVE YOUR PROGRESS</Eyebrow>
       {!sent ? <>
         <div className="small" style={{ marginTop: 6 }}>Sign in with your email to keep your streak and XP on any device, and play in a real league.</div>
+        {ps.length > 0 && <div className="col" style={{ gap: 8, marginTop: 12 }}>
+          {ps.includes('apple') && <Key size="md" tone="bone" onClick={async () => { const { error } = await signInWith('apple'); if (error) setErr(error) }}>CONTINUE WITH APPLE</Key>}
+          {ps.includes('google') && <Key size="md" onClick={async () => { const { error } = await signInWith('google'); if (error) setErr(error) }}>CONTINUE WITH GOOGLE</Key>}
+          <div className="mono muted" style={{ textAlign: 'center', fontSize: 10, marginTop: 2 }}>OR WITH EMAIL</div>
+        </div>}
         <input className="field" style={{ marginTop: 12 }} type="email" inputMode="email" autoComplete="email" placeholder="you@email.com" aria-label="Email" value={email} onChange={e => setEmail(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') send() }} />
-        <div style={{ marginTop: 10 }}><Key size="md" tone="bone" disabled={busy} onClick={send}>{busy ? 'SENDING…' : 'SEND ME A CODE'}</Key></div>
+        <div style={{ marginTop: 10 }}><Key size="md" tone={ps.length ? undefined : 'bone'} disabled={busy} onClick={send}>{busy ? 'SENDING…' : 'SEND ME A CODE'}</Key></div>
       </> : <>
         <div className="small" style={{ marginTop: 6 }}>We sent a code to <b>{email}</b>. Type it here, or tap the link in the email.</div>
         <input className="field num" style={{ marginTop: 12, letterSpacing: '0.3em', textAlign: 'center' }} inputMode="numeric" autoComplete="one-time-code" maxLength={10} placeholder="000000" aria-label="Code from the email" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} onKeyDown={e => { if (e.key === 'Enter') verify() }} />
