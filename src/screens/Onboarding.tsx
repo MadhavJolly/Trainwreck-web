@@ -6,7 +6,7 @@ import { haptics } from '../game/haptics'
 import { store, useSave, loadCrate } from '../game/store'
 import { game } from '../game/mix'
 import { FIRST_DROP } from '../game/lessons'
-import { Eyebrow, Key, Logo, Toggle } from '../ui/bits'
+import { Eyebrow, Key, Logo, Sheet, Toggle } from '../ui/bits'
 import { Deck } from './Deck'
 import { NameForm } from './Social'
 import { share, appUrl } from './Result'
@@ -21,6 +21,8 @@ export function Onboarding({ done, only }: { done: () => void; only?: 'sound' })
   const [colour, setColour] = useState(s.colour)
   const [remind, setRemind] = useState(true)
   const [friends, setFriends] = useState(true)
+  const cloud = useCloud()
+  const [door, setDoor] = useState<'login' | 'signup' | null>(null)
 
   const progress = <div className="steps" aria-hidden>{Array.from({ length: STEPS }, (_, i) => <i key={i} className={i < step ? 'on' : ''} />)}</div>
 
@@ -31,8 +33,13 @@ export function Onboarding({ done, only }: { done: () => void; only?: 'sound' })
       <h1 className="h1" style={{ fontSize: 46 }}>TWO RECORDS.<br />ONE KICK.</h1>
       <div className="muted" style={{ fontSize: 17 }}>One record pair a day. Beatmatch it by ear, then see how your mates did.</div>
       <div style={{ flex: 1 }} />
-      <Key tone="lime" size="lg" onClick={async () => { await engine.start(); setStep(1) }}>LET ME TRY</Key>
-      <div className="small muted" style={{ textAlign: 'center' }}>No sign-up first. Headphones on.</div>
+      <Key tone="lime" size="lg" onClick={async () => { await engine.start(); setStep(1) }}>PLAY TODAY'S WRECK</Key>
+      {cloud.status !== 'off' && <>
+        <Key size="lg" onClick={() => setDoor('login')}>I HAVE AN ACCOUNT</Key>
+        <button className="text-btn" onClick={() => setDoor('signup')}>NEW HERE? SIGN UP FIRST</button>
+      </>}
+      <div className="small muted" style={{ textAlign: 'center' }}>Headphones on. Wired feels tightest.</div>
+      {door && <Door mode={door} close={() => setDoor(null)} onSignedUp={async () => { setDoor(null); await engine.start(); setStep(1) }} />}
     </div>
   )
 
@@ -183,5 +190,29 @@ function SaveStep({ progress, next }: { progress: ReactNode; next: () => void })
       <div style={{ flex: 1 }} />
       {c.status === 'in' ? <Key tone="lime" size="lg" onClick={next}>CONTINUE</Key> : <button className="text-btn" onClick={next}>SKIP FOR NOW</button>}
     </div>
+  )
+}
+
+/** The front door for someone who already has an account, or wants one before playing. */
+function Door({ mode, close, onSignedUp }: { mode: 'login' | 'signup'; close: () => void; onSignedUp: () => void }) {
+  const c = useCloud()
+  const s = useSave()
+  const [waiting, setWaiting] = useState(false)
+  useEffect(() => {
+    if (c.status !== 'in' || c.syncing) return
+    if (mode === 'signup') { onSignedUp(); return }
+    // logged in: their save has come down from the cloud. Skip the tutorial either way, they've played before
+    setWaiting(true)
+    const t = setTimeout(() => { if (!store.get().onboarded) store.set({ onboarded: true }) }, 600)
+    return () => clearTimeout(t)
+  }, [c.status, c.syncing])
+  return (
+    <Sheet onClose={close}>
+      <h2 className="h2">{mode === 'login' ? 'WELCOME BACK' : 'SIGN UP'}</h2>
+      <div className="small muted" style={{ margin: '6px 0 12px' }}>{mode === 'login' ? 'Log in and your streak, results and friends come with you.' : "Make your account, then we'll warm you up with a quick first mix."}</div>
+      {waiting || (c.status === 'in' && mode === 'login') ? <div className="card" style={{ color: 'var(--lock)', fontWeight: 700 }}>{s.name ? `Hey ${s.name}. Loading your progress…` : 'Loading your progress…'}</div>
+        : <AccountCard start={mode} fixed />}
+      <button className="text-btn" onClick={close}>BACK</button>
+    </Sheet>
   )
 }

@@ -5,9 +5,9 @@ import { Eyebrow, Key, Sheet, toast } from './bits'
 type Mode = 'signup' | 'login' | 'reset'
 
 /** Sign up, log in or reset a password. Google shows up once it's switched on in Supabase. */
-export function AccountCard() {
+export function AccountCard({ start = 'signup', fixed = false }: { start?: Mode; fixed?: boolean } = {}) {
   const c = useCloud()
-  const [mode, setMode] = useState<Mode>('signup')
+  const [mode, setMode] = useState<Mode>(start)
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [show, setShow] = useState(false)
@@ -54,10 +54,10 @@ export function AccountCard() {
   const social = ps.length > 0 && mode !== 'reset'
   return (
     <div className="card">
-      <div className="seg" role="tablist" aria-label="Account">
+      {!fixed && <div className="seg" role="tablist" aria-label="Account">
         <button role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'on' : ''} onClick={() => go('signup')}>SIGN UP</button>
         <button role="tab" aria-selected={mode !== 'signup'} className={mode !== 'signup' ? 'on' : ''} onClick={() => go('login')}>LOG IN</button>
-      </div>
+      </div>}
       <div className="small" style={{ marginTop: 12 }}>
         {mode === 'signup' ? 'Keep your streak on any device, get on the Daily board and add friends.' : mode === 'login' ? 'Welcome back. Your progress is waiting.' : "Forgot it? We'll email you a link to set a new one."}
       </div>

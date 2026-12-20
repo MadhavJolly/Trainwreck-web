@@ -319,3 +319,6 @@ input { font: inherit; color: var(--bone) }
 .spinner { will-change: transform; transform: translateZ(0); backface-visibility: hidden; contain: layout paint }
 .spin { will-change: transform; backface-visibility: hidden }
 .vinyl { contain: paint }
+
+.login-pill { height: 38px; padding: 0 14px; border-radius: 12px; background: var(--bone); color: var(--bg); font-weight: 900; font-size: 13px; letter-spacing: 0.06em; box-shadow: 0 4px 0 var(--lip-bone, #9c988e) }
+.login-pill:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--lip-bone, #9c988e) }
