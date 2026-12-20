@@ -51,7 +51,7 @@ export function Result({ r, onNext }: { r: R; onNext: (what: 'again' | 'learn' |
       <div className="ob fade-in" style={{ justifyContent: 'center' }}>
         <div className={'locked-flash ' + (r.passed ? 'sweep' : 'neutral')}>{r.passed ? 'LOCKED.' : 'NEARLY.'}</div>
         <div className="h2">{r.held} of {r.of} beats held</div>
-        <div className="muted">{r.passed ? 'That sound, two kicks landing as one, is the whole game.' : "That's the hard bit done: you dropped it. Two kicks landing as one is the whole game, and the lessons get you there."}</div>
+        <div className="muted">{r.passed ? 'That sound, two kicks landing as one, is the whole game.' : "That's the hard bit done: you dropped it. Two kicks landing as one is the whole game. Today's Wreck is next."}</div>
         <div style={{ flex: 1 }} />
         <Key tone="lime" size="lg" onClick={() => onNext('learn')}>KEEP IT</Key>
       </div>

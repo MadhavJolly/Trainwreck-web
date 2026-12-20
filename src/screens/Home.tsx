@@ -1,36 +1,32 @@
 import { useEffect, useState } from 'react'
-import { useCloud } from '../game/cloud'
-import { DailyBoard } from '../ui/DailyBoard'
+import { dailySummary, friendsList, shown, useCloud, type Friend, type Summary } from '../game/cloud'
 import { Days, DailyWreck, makeDrop } from '../game/core'
 import { engine } from '../game/engine'
-import { LESSONS, CHAPTERS, chapterOf, todaysEars, EARS_NAMES, lessonNo } from '../game/lessons'
-import { store, useSave, playTracks, FREE_LESSONS_A_DAY } from '../game/store'
+import { useSave, playTracks } from '../game/store'
 import { Avatar, Eyebrow, Icon, Key, Vinyl } from '../ui/bits'
-import { nextUp } from './Learn'
 import { share, appUrl } from './Result'
 import { Scoring } from '../game/core'
 
-export type Go = (where: 'daily' | 'practice' | 'endless' | 'ears' | 'learn' | 'you' | 'club' | 'league' | 'resident', lessonId?: number) => void
+export type Go = (where: 'daily' | 'practice' | 'endless' | 'board' | 'friends' | 'you' | 'resident') => void
 
 
-export const SAMPLE_FRIENDS = [
-  { name: 'Priya', colour: '#B8BAC0', val: '5.2s', sub: 'try 1 · 12 day friend streak', res: true },
-  { name: 'Sam', colour: '#FFC93D', val: '7.1s', sub: 'try 3', res: false },
-  { name: 'Jules', colour: '#FF5B1F', val: 'WRECKED', sub: '3 tries', res: false },
-  { name: 'Theo', colour: '#6E6A78', val: '—', sub: 'not played yet', res: false },
-]
 
 export function Home({ go }: { go: Go }) {
   const s = useSave()
   const daily = DailyWreck.state(s.runs)
-  const next = nextUp(s)
-  const dailyDone = daily.kind !== 'open'
-  const left = store.lessonsLeft()
-  const ears = todaysEars(s.skills)
-  const earsDone = s.earsDay === Days.key()
-  const weakest = ears.kind === 'faster' ? 0 : ears.kind === 'timing' ? 1 : 2
   const cloud = useCloud()
-  const [board, setBoard] = useState(false)
+  const [sum, setSum] = useState<Summary | null>(null)
+  const [friends, setFriends] = useState<Friend[] | null>(null)
+  useEffect(() => {
+    let live = true
+    const load = () => {
+      dailySummary(Days.key()).then(x => { if (live) setSum(x) })
+      if (cloud.status === 'in') friendsList(Days.key()).then(x => { if (live) setFriends(x) })
+    }
+    load(); const t = setInterval(load, 60000)
+    return () => { live = false; clearInterval(t) }
+  }, [cloud.status, cloud.friendsTick, daily.kind])
+  const live = sum && sum.played > 0 ? `${sum.played} played today · ${Math.round(sum.rode / sum.played * 100)}% rode it` : null
   const [later, setLater] = useState(() => { try { return sessionStorage.getItem('tw.later') === '1' } catch { return false } })
 
   // start downloading today's pair as soon as Play opens, so the Wreck starts fast
@@ -48,6 +44,7 @@ export function Home({ go }: { go: Go }) {
         <div className="mono" style={{ fontSize: 10 }}>#{Days.dropNo()} · {daily.left} {daily.left === 1 ? 'TRY' : 'TRIES'}</div>
         <div className="t" style={{ fontSize: 27, lineHeight: 0.92 }}>DAILY<br />WRECK</div>
         <div className="row" style={{ gap: 4, marginTop: 2 }}>{[0, 1, 2].map(i => <span key={i} style={{ width: 26, height: 7, borderRadius: 4, background: 'var(--bg)', opacity: i < 3 - daily.left ? 0.9 : 0.25 }} />)}</div>
+        {live && <div className="mono" style={{ fontSize: 9, marginTop: 4, opacity: 0.75 }}>{live.toUpperCase()}</div>}
       </div>
       <div className="slab" style={{ width: 100, background: '#C5EB2E' }}>
         <Vinyl size={84} label="var(--bone)" spin><span style={{ fontSize: 6, fontWeight: 900 }}>{Days.month()}</span><span style={{ fontFamily: 'var(--ws)', fontWeight: 900, fontSize: 14 }}>{new Date().getDate()}</span></Vinyl>
@@ -64,6 +61,7 @@ export function Home({ go }: { go: Go }) {
         <div className="mono" style={{ fontSize: 10, color: daily.kind === 'won' ? 'var(--lock)' : 'var(--red)' }}>{daily.kind === 'won' ? 'RODE IT' : 'WRECKED'}</div>
         <div className="t" style={{ fontSize: 27, lineHeight: 0.92 }}>DAILY<br />WRECK</div>
         <div className="s">{daily.kind === 'won' ? `${daily.run.time.toFixed(1)}s · try ${daily.on} of 3 · tap to share` : 'Three tries gone · tap to share'}</div>
+        {live && <div className="mono" style={{ fontSize: 9, marginTop: 2 }}>{live.toUpperCase()}</div>}
       </div>
       <div className="slab" style={{ width: 100, background: 'var(--surface3)' }}>
         <Vinyl size={84} label={daily.kind === 'won' ? 'var(--lock)' : 'var(--red)'}><span style={{ color: 'var(--bg)' }}>{daily.kind === 'won' ? Icon.tick : Icon.cross}</span></Vinyl>
@@ -71,28 +69,14 @@ export function Home({ go }: { go: Go }) {
     </button>
   )
 
-  const lessonKey = next && (
-    <button className={'modekey' + (dailyDone ? ' lime' : '')} style={{ height: 82 }} onClick={() => go('learn', next.id)}>
-      <div className="body">
-        <div className="mono" style={{ fontSize: 10 }}>{CHAPTERS[chapterOf(next.id)].toUpperCase()} · LESSON {lessonNo(next)}</div>
-        <div className="t" style={{ fontSize: 19 }}>{next.title}</div>
-        <div className="s">{left > 0 || s.passed.includes(next.id) ? next.blurb : `${FREE_LESSONS_A_DAY} new a day. Back tomorrow, or replay one.`}</div>
-      </div>
-      <div className="slab" style={{ width: 92, background: 'var(--vu)' }}>
-        <div className="big">{s.passed.length}<span style={{ fontSize: 16 }}>/{LESSONS.length}</span></div><div className="lbl">PASSED</div>
-      </div>
-    </button>
-  )
-
   const tray = (
     <div className="tray">
       <div className="row" style={{ gap: 10, alignItems: 'stretch' }}>
-        <button className="modekey" style={{ width: 86, height: 112, flex: 'none', alignItems: 'flex-end', justifyContent: 'center', gap: 6, paddingBottom: 32 }} onClick={() => setBoard(true)} aria-label="Today's Daily Wreck board">
+        <button className="modekey" style={{ width: 86, height: 112, flex: 'none', alignItems: 'flex-end', justifyContent: 'center', gap: 6, paddingBottom: 32 }} onClick={() => go('board')} aria-label="Today's Daily Wreck board">
           {[18, 34, 24].map((h, i) => <span key={i} style={{ width: 10, height: h, borderRadius: 2, background: 'var(--lock)' }} />)}
         </button>
         {dailyKey}
       </div>
-      {lessonKey}
     </div>
   )
 
@@ -113,49 +97,29 @@ export function Home({ go }: { go: Go }) {
     </div>
   )
 
-  const versus = (
-    <div className="modekey dashed" style={{ alignItems: 'center', padding: '0 16px', gap: 12 }}>
-      <div className="t" style={{ fontSize: 19, opacity: 0.55, fontFamily: 'var(--ws)', fontWeight: 900 }}>WRECK A FRIEND</div>
-      <div className="grow small muted">Head to head</div>
-      <span className="chip mono" style={{ fontSize: 10, background: 'var(--surface3)' }}>SOON</span>
-    </div>
-  )
 
-  const earsCard = (
-    <div className="card">
-      <Eyebrow c="var(--lock)">TODAY'S EARS</Eyebrow>
-      <div style={{ fontSize: 15, fontWeight: 700, marginTop: 6 }}>{earsDone ? 'Done for today. Back tomorrow.' : `Your weakest right now: ${EARS_NAMES[weakest].toLowerCase()}.`}</div>
-      <div className="small muted" style={{ marginTop: 2 }}>One short drill. Doesn't count towards your lessons.</div>
-      <div style={{ marginTop: 12 }}>{earsDone ? <Key size="sm" disabled>DONE</Key> : <Key size="sm" onClick={() => go('ears')}>TRAIN IT</Key>}</div>
-    </div>
-  )
 
-  const statsCard = (
-    <div className="card">
-      <Eyebrow>YOUR EARS</Eyebrow>
-      <div className="row" style={{ gap: 8, marginTop: 8 }}>
-        {[[s.skills.tempo ? s.skills.tempo.toFixed(1) + '%' : '—', 'Tempo gap'], [s.skills.timing ? Math.round(s.skills.timing) + 'ms' : '—', 'Early or late'], [s.skills.tap ? Math.round(s.skills.tap) + 'ms' : '—', 'Tap']].map(([val, lab]) =>
-          <div key={lab} className="grow" style={{ borderRadius: 12, background: 'var(--surface2)', padding: 10 }}><div className="h3 num">{val}</div><div style={{ fontSize: 10 }} className="muted">{lab}</div></div>)}
-      </div>
-    </div>
-  )
 
   const friendsCard = (
     <div className="card">
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
         <Eyebrow>FRIENDS · WRECK #{Days.dropNo()}</Eyebrow>
-        <span className="chip mono" style={{ fontSize: 9, height: 22 }}>PREVIEW</span>
+        {friends && friends.some(f => f.status === 'friend') && <button className="mono" style={{ fontSize: 11, color: 'var(--lock)' }} onClick={() => go('friends')}>ALL →</button>}
       </div>
-      {SAMPLE_FRIENDS.map((f, i) => (
-        <div key={f.name} className="row" style={{ padding: '8px 4px' }}>
-          <div className="mono muted" style={{ width: 12 }}>{f.val[0].match(/\d/) ? i + 1 : '–'}</div>
-          <Avatar name={f.name} colour={f.colour} size={28} />
-          <div className="grow"><div className="row" style={{ gap: 6 }}><span style={{ fontWeight: 700, fontSize: 14 }}>{f.name}</span>{f.res && <span className="tag-res">RES</span>}</div><div style={{ fontSize: 11 }} className="muted">{f.sub}</div></div>
-          <div className="h3" style={{ fontSize: 16, color: /\d/.test(f.val[0]) ? 'var(--lock)' : f.val === 'WRECKED' ? 'var(--red)' : 'var(--muted)' }}>{f.val}</div>
+      {cloud.status !== 'in' ? <>
+        <div className="small muted" style={{ margin: '4px 0 12px' }}>Log in to add friends and see how they did on today's pair.</div>
+        <Key size="sm" onClick={() => go('you')}>LOG IN OR SIGN UP</Key>
+      </> : friends && friends.filter(f => f.status === 'friend').length === 0 ? <>
+        <div className="small muted" style={{ margin: '4px 0 12px' }}>{friends.some(f => f.status === 'incoming') ? 'Someone wants to be your friend.' : 'No friends yet. Send your invite and play the same pair every day.'}</div>
+        <Key size="sm" onClick={() => go('friends')}>{friends.some(f => f.status === 'incoming') ? 'SEE REQUEST' : 'ADD FRIENDS'}</Key>
+      </> : (friends ?? []).filter(f => f.status === 'friend').slice(0, 5).map((f, i) => (
+        <div key={f.id} className="row" style={{ padding: '8px 4px' }}>
+          <div className="mono muted" style={{ width: 12 }}>{f.rode ? i + 1 : '–'}</div>
+          <Avatar name={shown(f).replace('@', '')} colour={f.colour || '#B8BAC0'} size={28} />
+          <div className="grow"><div style={{ fontWeight: 700, fontSize: 14 }}>{shown(f)}</div><div style={{ fontSize: 11 }} className="muted">{f.rode ? `try ${f.rode_on}` : f.tries >= 3 ? '3 tries' : f.tries ? `${f.tries} of 3 tries` : 'not played yet'}</div></div>
+          <div className="h3" style={{ fontSize: 16, color: f.rode ? 'var(--lock)' : f.tries >= 3 ? 'var(--red)' : 'var(--muted)' }}>{f.rode ? `${f.best_time!.toFixed(1)}s` : f.tries >= 3 ? 'WRECKED' : '–'}</div>
         </div>
       ))}
-      <div className="preview-note" style={{ margin: '8px 0 10px' }}>Sample friends for now. Adding real friends is coming next.</div>
-      <Key size="sm" onClick={() => share(`Learn to beatmatch by ear with me on Trainwreck. Today's pair is waiting: ${appUrl()}`)}>CHALLENGE A FRIEND</Key>
     </div>
   )
 
@@ -163,7 +127,7 @@ export function Home({ go }: { go: Go }) {
     <div className="fade-in">
       {cloud.status === 'out' && !later && (
         <div className="card row" style={{ gap: 12, marginBottom: 14 }}>
-          <div className="grow"><div style={{ fontWeight: 800 }}>Make an account</div><div className="small muted">Keep your streak and XP, play on any device and race real people in the League.</div></div>
+          <div className="grow"><div style={{ fontWeight: 800 }}>Make an account</div><div className="small muted">Keep your streak, get on the Daily board and play with friends.</div></div>
           <div className="col" style={{ gap: 2, width: 128 }}>
             <Key size="sm" tone="bone" onClick={() => go('you')}>SIGN UP</Key>
             <button className="text-btn" style={{ height: 30, fontSize: 12 }} onClick={() => { setLater(true); try { sessionStorage.setItem('tw.later', '1') } catch { /* private */ } }}>LATER</button>
@@ -175,13 +139,11 @@ export function Home({ go }: { go: Go }) {
           <div className="desk-only"><div className="mono muted" style={{ fontSize: 12 }}>{Days.long()}</div><h1 className="h1" style={{ fontSize: 44, margin: '4px 0 6px' }}>TODAY'S WRECK</h1></div>
           {tray}
           {modes}
-          {versus}
-          <div className="mobile-only col">{earsCard}{friendsCard}</div>
+          <div className="mobile-only col">{friendsCard}</div>
           <div className="small muted" style={{ textAlign: 'center', marginTop: 4 }}>Wired headphones feel much tighter than Bluetooth.</div>
         </div>
-        <div className="desk-only col" style={{ flex: 1, maxWidth: 420, paddingTop: 60, gap: 14 }}>{friendsCard}{earsCard}{statsCard}</div>
+        <div className="desk-only col" style={{ flex: 1, maxWidth: 420, paddingTop: 60, gap: 14 }}>{friendsCard}</div>
       </div>
-      {board && <DailyBoard onClose={() => setBoard(false)} onPlay={() => { setBoard(false); go('daily') }} onSignIn={() => { setBoard(false); go('you') }} />}
     </div>
   )
 }

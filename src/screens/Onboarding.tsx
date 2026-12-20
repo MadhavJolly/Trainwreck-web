@@ -29,7 +29,7 @@ export function Onboarding({ done, only }: { done: () => void; only?: 'sound' })
       <div style={{ flex: 1 }} />
       <Logo stacked />
       <h1 className="h1" style={{ fontSize: 46 }}>TWO RECORDS.<br />ONE KICK.</h1>
-      <div className="muted" style={{ fontSize: 17 }}>Learn to beatmatch by ear. Free in your browser, a few minutes a day.</div>
+      <div className="muted" style={{ fontSize: 17 }}>One record pair a day. Beatmatch it by ear, then see how your mates did.</div>
       <div style={{ flex: 1 }} />
       <Key tone="lime" size="lg" onClick={async () => { await engine.start(); setStep(1) }}>LET ME TRY</Key>
       <div className="small muted" style={{ textAlign: 'center' }}>No sign-up first. Headphones on.</div>
@@ -175,7 +175,7 @@ function SaveStep({ progress, next }: { progress: ReactNode; next: () => void })
     <div className="ob fade-in">
       {progress}
       <div className="locked-flash sweep">KEEP IT.</div>
-      <div className="muted" style={{ fontSize: 17 }}>Make an account to save your progress and today's streak, and to race real people in the League.</div>
+      <div className="muted" style={{ fontSize: 17 }}>Make an account to keep your streak, get on the Daily board and add friends.</div>
       {c.status === 'off'
         ? <div className="preview-note">Everything saves in this browser for now.</div>
         : c.status === 'in' ? <div className="card" style={{ color: 'var(--lock)', fontWeight: 700 }}>You're in. Saved to {c.email}.</div>

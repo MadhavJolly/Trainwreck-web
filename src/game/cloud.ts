@@ -22,8 +22,9 @@ export const arrivedFromEmail = arrival.auth
 
 export const sb: SupabaseClient | null = URL && KEY ? createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null
 
-type CloudState = { status: 'off' | 'out' | 'in'; email: string | null; syncing: boolean; lastSync: number | null; error: string | null; recovering: boolean; notice: string | null }
-let state: CloudState = { status: sb ? 'out' : 'off', email: null, syncing: false, lastSync: null, error: null, recovering: arrival.type === 'recovery', notice: arrival.error }
+export type Social = { handle: string | null; code: string | null; hide: boolean }
+type CloudState = { status: 'off' | 'out' | 'in'; email: string | null; syncing: boolean; lastSync: number | null; error: string | null; recovering: boolean; notice: string | null; social: Social | null; friendsTick: number }
+let state: CloudState = { status: sb ? 'out' : 'off', email: null, syncing: false, lastSync: null, error: null, recovering: arrival.type === 'recovery', notice: arrival.error, social: null, friendsTick: 0 }
 const subs = new Set<() => void>()
 function set(p: Partial<CloudState>) { state = { ...state, ...p }; subs.forEach(f => f()) }
 export function useCloud() { return useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f) } }, () => state) }
@@ -61,9 +62,11 @@ async function onSession(session: Session | null) {
   if (id === userId) return
   userId = id
   pulled = false
-  if (!id) { set({ status: 'out', email: null, error: null, recovering: false }); return }
+  if (!id) { set({ status: 'out', email: null, error: null, recovering: false, social: null }); return }
   set({ status: 'in', email: session!.user.email ?? null })
   await pull()
+  await loadSocial()
+  await usePendingInvite()
 }
 
 const back = () => location.origin + location.pathname
@@ -262,15 +265,98 @@ export async function leaguePlayers(league: number): Promise<RealPlayer[]> {
   return (data as any[]).map(p => ({ id: p.id, name: p.name, colour: p.colour, xp: p.week_xp, streak: p.streak }))
 }
 
-export type BoardRow = { id: string; name: string | null; colour: string | null; tries: number; rode: boolean; rode_on: number | null; best_lock: number | null; best_held: number; you: boolean }
+export type BoardRow = { id: string; handle: string | null; name: string | null; colour: string | null; tries: number; rode: boolean; rode_on: number | null; best_lock: number | null; best_held: number; you: boolean }
+export const shown = (r: { handle: string | null; name: string | null }) => r.handle ? '@' + r.handle : (r.name || 'player')
 
-/** Everyone's Daily Wreck for a day: who played, how many tries, who rode it and how fast. Null when signed out or offline. */
-export async function dailyBoard(day: string): Promise<BoardRow[] | null> {
-  if (!sb || !userId) return null
-  const { data, error } = await sb.rpc('daily_board', { p_day: day })
+/** The Daily Wreck board for a day: everyone (anyone can look, logged in or not) or just you and your friends. */
+export async function dailyBoard(day: string, scope: 'all' | 'friends' = 'all'): Promise<BoardRow[] | null> {
+  if (!sb || (scope === 'friends' && !userId)) return null
+  const { data, error } = await sb.rpc('daily_board', { p_day: day, p_scope: scope })
   if (error || !data) return null
   return data as BoardRow[]
 }
 
+export type Summary = { played: number; rode: number; fastest: number | null }
+export async function dailySummary(day: string): Promise<Summary | null> {
+  if (!sb) return null
+  const { data, error } = await sb.rpc('daily_summary', { p_day: day })
+  if (error || !data?.[0]) return null
+  return data[0] as Summary
+}
+
 /** Upload anything waiting right now, so a board opened straight after a run includes it. */
 export async function flush() { if (userId && pulled) await push() }
+
+// ------------------------------------------------------------------ friends
+
+export async function loadSocial() {
+  if (!sb || !userId) return
+  const { data } = await sb.rpc('my_social')
+  const r = data?.[0]
+  set({ social: { handle: r?.handle ?? null, code: r?.friend_code ?? null, hide: !!r?.hide_global } })
+}
+
+export async function setHandle(h: string): Promise<string | null> {
+  if (!sb || !userId) return 'Log in first.'
+  await flush()
+  const { data, error } = await sb.rpc('set_handle', { p_handle: h })
+  if (error) return friendly(error)
+  if (data !== 'ok') return data as string
+  await loadSocial()
+  return null
+}
+
+export async function setHideGlobal(hide: boolean) {
+  if (!sb || !userId) return
+  await flush()
+  await sb.from('profiles').update({ hide_global: hide }).eq('id', userId)
+  await loadSocial()
+}
+
+const ADD_MSG: Record<string, string> = { sent: 'Request sent. They show up once they accept.', accepted: "You're friends now.", already: "You're already friends.", pending: 'Request already sent. Waiting on them.' }
+export async function addFriend(code: string): Promise<{ ok: boolean; msg: string }> {
+  if (!sb || !userId) return { ok: false, msg: 'Log in first.' }
+  await flush()
+  const { data, error } = await sb.rpc('add_friend', { p_code: code.trim() })
+  if (error) return { ok: false, msg: friendly(error) }
+  const ok = data in ADD_MSG
+  if (ok) set({ friendsTick: state.friendsTick + 1 })
+  return { ok, msg: ADD_MSG[data] ?? (data as string) }
+}
+
+async function call(fn: string, args: Record<string, unknown>) {
+  if (!sb || !userId) return
+  await sb.rpc(fn, args)
+  set({ friendsTick: state.friendsTick + 1 })
+}
+export const respondFriend = (id: string, accept: boolean) => call('respond_friend', { p_other: id, p_accept: accept })
+export const removeFriend = (id: string) => call('remove_friend', { p_other: id })
+export const blockUser = (id: string) => call('block_user', { p_other: id })
+
+export type Friend = { id: string; handle: string | null; name: string | null; colour: string | null; status: 'friend' | 'incoming' | 'outgoing'; streak: number; tries: number; rode: boolean; rode_on: number | null; best_time: number | null; best_held: number | null }
+export async function friendsList(day: string): Promise<Friend[] | null> {
+  if (!sb || !userId) return null
+  const { data, error } = await sb.rpc('friends_list', { p_day: day })
+  if (error || !data) return null
+  return data as Friend[]
+}
+
+/** An invite link (?add=CODE) is kept until someone is logged in, then used once. */
+const INVITE_KEY = 'tw.invite'
+export function captureInvite() {
+  const code = new URLSearchParams(location.search).get('add')
+  if (!code) return null
+  try { localStorage.setItem(INVITE_KEY, code) } catch { /* private mode */ }
+  const q = new URLSearchParams(location.search); q.delete('add')
+  history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash)
+  return code
+}
+export function pendingInvite() { try { return localStorage.getItem(INVITE_KEY) } catch { return null } }
+async function usePendingInvite() {
+  const code = pendingInvite()
+  if (!code) return
+  try { localStorage.removeItem(INVITE_KEY) } catch { /* ignore */ }
+  const r = await addFriend(code)
+  set({ notice: r.msg === "That's your own code." ? null : r.msg })
+}
+export const inviteLink = (code: string) => `${location.origin}/?add=${code}`

@@ -6,34 +6,38 @@ import { engine } from './game/engine'
 import { findLesson, todaysEars, type Lesson } from './game/lessons'
 import { Icon, Logo, Toaster, Toggle, Key, toast } from './ui/bits'
 import { Home, type Go } from './screens/Home'
-import { Learn } from './screens/Learn'
-import { Club, You, ResidentSheet } from './screens/Social'
+import { You, ResidentSheet } from './screens/Social'
+import { Friends } from './screens/Friends'
+import { BoardPage } from './ui/DailyBoard'
+import { HandleSheet } from './ui/HandleSheet'
 import { Deck } from './screens/Deck'
 import { DrillScreen } from './screens/DrillScreen'
 import { Onboarding } from './screens/Onboarding'
-import { League } from './screens/League'
 import { TopBar } from './ui/TopBar'
-import { settleWeek } from './game/league'
-import { startCloud, arrivedFromEmail, useCloud, clearNotice } from './game/cloud'
+import { startCloud, arrivedFromEmail, useCloud, clearNotice, captureInvite, pendingInvite } from './game/cloud'
 import { RecoverySheet } from './ui/Account'
 
-type Tab = 'play' | 'learn' | 'league' | 'club' | 'you'
+type Tab = 'play' | 'board' | 'friends' | 'you'
 type Screen = { kind: 'tab' } | { kind: 'deck'; again: () => void } | { kind: 'drill'; lesson: Lesson } | { kind: 'sound' }
 
-const TABS: [Tab, string, (c: string) => JSX.Element][] = [['play', 'PLAY', Icon.play], ['learn', 'LEARN', Icon.learn], ['league', 'LEAGUE', Icon.league], ['club', 'CLUB', Icon.club], ['you', 'YOU', Icon.you]]
-const GLOW: Record<Tab, string> = { play: 'var(--lock)', learn: 'var(--vu)', league: 'var(--vu)', club: 'var(--label)', you: 'var(--platter)' }
+const TABS: [Tab, string, (c: string) => JSX.Element][] = [['play', 'PLAY', Icon.play], ['board', 'BOARD', Icon.league], ['friends', 'FRIENDS', Icon.club], ['you', 'YOU', Icon.you]]
+const GLOW: Record<Tab, string> = { play: 'var(--lock)', board: 'var(--vu)', friends: 'var(--label)', you: 'var(--platter)' }
 
 export function App() {
   const s = useSave()
   const [ready, setReady] = useState(false)
-  const [tab, setTab] = useState<Tab>(() => { const h = location.hash.slice(1) as Tab; return (['play', 'learn', 'league', 'club', 'you'] as Tab[]).includes(h) ? h : arrivedFromEmail ? 'you' : 'play' })
+  const [tab, setTab] = useState<Tab>(() => { const h = location.hash.slice(1) as Tab; return (['play', 'board', 'friends', 'you'] as Tab[]).includes(h) ? h : arrivedFromEmail ? 'you' : 'play' })
   const cloud = useCloud()
   useEffect(() => { if (cloud.notice) { toast(cloud.notice); clearNotice() } }, [cloud.notice])
   const [screen, setScreen] = useState<Screen>({ kind: 'tab' })
   const [resident, setResident] = useState(false)
-  const [learnSel, setLearnSel] = useState<number | undefined>()
+  const [handleLater, setHandleLater] = useState(false)
 
-  useEffect(() => { settleWeek(); startCloud() }, [])
+  useEffect(() => {
+    const invited = captureInvite()
+    startCloud()
+    if (invited) setTimeout(() => { if (pendingInvite()) { toast('Log in or sign up to add your friend.'); setTab('you') } }, 2500)
+  }, [])
   useEffect(() => { loadCrate().then(() => setReady(true)).catch(() => setReady(true)) }, [])
   useEffect(() => { if (screen.kind === 'tab' && !/access_token|error_description/.test(location.hash)) history.replaceState(null, '', location.pathname + (/error/.test(location.search) ? '' : location.search) + '#' + tab) }, [tab, screen, cloud.status])
 
@@ -62,10 +66,8 @@ export function App() {
     if (seed > 0) { history.replaceState(null, '', location.pathname + '#play'); toast('Your friend\'s pair. Beat their time.'); startMix('practice', seed) }
   }, [ready, s.onboarded, startMix])
 
-  const go: Go = (where, lessonId) => {
+  const go: Go = (where) => {
     if (where === 'daily' || where === 'practice' || where === 'endless') startMix(where)
-    else if (where === 'ears') startLesson(todaysEars(store.get().skills))
-    else if (where === 'learn') { setLearnSel(lessonId); toTab('learn') }
     else if (where === 'resident') setResident(true)
     else toTab(where)
   }
@@ -75,7 +77,7 @@ export function App() {
     if (what === 'again' && cur.kind === 'deck') { cur.again(); return }
     if (what === 'again' && cur.kind === 'drill') { startLesson(cur.lesson); return }
     game.leave(); drill.leave()
-    toTab(what === 'learn' ? 'learn' : 'play')
+    toTab('play')
   }
 
   if (!ready) return <div className="ob" style={{ justifyContent: 'center', alignItems: 'center' }}><Logo stacked /></div>
@@ -84,7 +86,7 @@ export function App() {
   if (!s.onboarded) return <><Onboarding done={() => toTab('play')} /><Toaster /></>
   if (screen.kind === 'sound') return <><Onboarding only="sound" done={() => toTab('you')} /><Toaster /></>
   if (screen.kind === 'deck') return <><Deck onExit={() => { game.leave(); toTab(tab) }} onNext={afterRun} /><Toaster /></>
-  if (screen.kind === 'drill') return <><DrillScreen onExit={() => toTab(tab === 'play' ? 'play' : 'learn')} onNext={afterRun} /><Toaster /></>
+  if (screen.kind === 'drill') return <><DrillScreen onExit={() => toTab('play')} onNext={afterRun} /><Toaster /></>
 
   return (
     <div className="shell" style={{ ['--glow' as any]: GLOW[tab] }}>
@@ -107,15 +109,15 @@ export function App() {
         <TopBar go={w => w === 'daily' ? startMix('daily') : toTab(w)} />
         <RecoverySheet />
         {tab === 'play' && <Home go={go} />}
-        {tab === 'learn' && <Learn key={learnSel ?? 'l'} initial={learnSel} start={startLesson} onResident={() => setResident(true)} />}
-        {tab === 'league' && <League onPlay={() => toTab('play')} onSignIn={() => toTab('you')} />}
-        {tab === 'club' && <Club />}
+        {tab === 'board' && <BoardPage onPlay={() => startMix('daily')} onSignIn={() => toTab('you')} onFriends={() => toTab('friends')} />}
+        {tab === 'friends' && <Friends onSignIn={() => toTab('you')} onBoard={() => toTab('board')} />}
         {tab === 'you' && <You onResident={() => setResident(true)} onSoundCheck={() => setScreen({ kind: 'sound' })} />}
       </main>
       <nav className="tabs" aria-label="Main">
         {TABS.map(([t, label, ic]) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => toTab(t)}>{ic(tab === t ? '#D9FF4A' : '#A9A6B0')}<span className="mono" style={{ fontSize: 10 }}>{label}</span></button>)}
       </nav>
       {resident && <ResidentSheet onClose={() => setResident(false)} />}
+      {cloud.status === 'in' && cloud.social && !cloud.social.handle && !handleLater && <HandleSheet first onClose={() => setHandleLater(true)} />}
       <Toaster />
     </div>
   )

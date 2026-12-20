@@ -26,7 +26,7 @@ export function AccountCard() {
         <span className="mono muted" style={{ fontSize: 10 }}>{c.syncing ? 'SAVING…' : c.error ? 'OFFLINE' : 'UP TO DATE'}</span>
       </div>
       <div className="small" style={{ marginTop: 6, fontWeight: 700, wordBreak: 'break-all' }}>{c.email}</div>
-      <div className="small muted" style={{ marginTop: 4 }}>{c.error ?? 'Your streak, XP and lessons follow you to any device you log in on.'}</div>
+      <div className="small muted" style={{ marginTop: 4 }}>{c.error ?? 'Your streak and results follow you to any device you log in on.'}</div>
       <button className="text-btn" style={{ textAlign: 'left', width: 'auto', marginTop: 4 }} onClick={() => { if (!out) { setOut(true); setTimeout(() => setOut(false), 3000); return } signOut() }}>{out ? 'TAP AGAIN TO LOG OUT' : 'LOG OUT'}</button>
     </div>
   )
@@ -59,7 +59,7 @@ export function AccountCard() {
         <button role="tab" aria-selected={mode !== 'signup'} className={mode !== 'signup' ? 'on' : ''} onClick={() => go('login')}>LOG IN</button>
       </div>
       <div className="small" style={{ marginTop: 12 }}>
-        {mode === 'signup' ? 'Keep your streak and XP on any device, and race real people in the League.' : mode === 'login' ? 'Welcome back. Your progress is waiting.' : "Forgot it? We'll email you a link to set a new one."}
+        {mode === 'signup' ? 'Keep your streak on any device, get on the Daily board and add friends.' : mode === 'login' ? 'Welcome back. Your progress is waiting.' : "Forgot it? We'll email you a link to set a new one."}
       </div>
 
       {social && <>
