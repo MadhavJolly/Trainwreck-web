@@ -9,6 +9,7 @@ import { HandleSheet } from '../ui/HandleSheet'
 import { setHideGlobal, useCloud } from '../game/cloud'
 import { share, appUrl } from './Result'
 import { haptics } from '../game/haptics'
+import { NATIVE, publicHost } from '../game/platform'
 
 export function You({ onResident, onSoundCheck }: { onResident: () => void; onSoundCheck: () => void }) {
   const s = useSave()
@@ -50,11 +51,12 @@ export function You({ onResident, onSoundCheck }: { onResident: () => void; onSo
           <div className="card col" style={{ gap: 14 }}>
             <Eyebrow>SETTINGS</Eyebrow>
             <div className="row"><div className="grow"><div style={{ fontWeight: 700 }}>Haptics</div><div className="small muted">Taps, notches and locks{s.feltTap === false ? ' · not felt on this device' : ''}</div></div><Toggle on={s.haptics} onChange={v => store.set({ haptics: v })} label="Haptics" /></div>
+            {NATIVE && <div className="row"><div className="grow"><div style={{ fontWeight: 700 }}>Beat pulse</div><div className="small muted">Feel both kicks in your hand. One thump means they're together</div></div><Toggle on={s.haptics && s.pulse} onChange={v => store.set(v ? { pulse: true, haptics: true } : { pulse: false })} label="Beat pulse" /></div>}
             {c.status === 'in' && <div className="row"><div className="grow"><div style={{ fontWeight: 700 }}>Handle</div><div className="small muted">{c.social?.handle ? '@' + c.social.handle : 'Not set yet'}</div></div><Key size="sm" auto onClick={() => setHandleOpen(true)}>{c.social?.handle ? 'CHANGE' : 'PICK ONE'}</Key></div>}
             {c.status === 'in' && <div className="row"><div className="grow"><div style={{ fontWeight: 700 }}>Show me on the Everyone board</div><div className="small muted">Off: only your friends see your Daily Wreck</div></div><Toggle on={!c.social?.hide} onChange={v => setHideGlobal(!v)} label="Show me on the Everyone board" /></div>}
             <div className="row"><div className="grow"><div style={{ fontWeight: 700 }}>Sound check</div><div className="small muted">Lag {s.lagMs === null ? 'not measured' : Math.round(s.lagMs) + 'ms'}</div></div><Key size="sm" auto onClick={onSoundCheck}>REDO</Key></div>
-            <div className="row"><div className="grow"><div style={{ fontWeight: 700 }}>Account</div><div className="small muted">Progress saves in this browser for now</div></div><Key size="sm" auto disabled>SOON</Key></div>
-            <button className="mono" style={{ color: 'var(--red)', textAlign: 'left', padding: '4px 0' }} onClick={() => { if (wipe) { store.reset(); location.reload() } else { setWipe(true); toast('Tap again to wipe everything saved here') } }}>{wipe ? 'TAP AGAIN TO WIPE' : 'RESET THIS BROWSER'}</button>
+            <div className="row"><div className="grow"><div style={{ fontWeight: 700 }}>Account</div><div className="small muted">{NATIVE ? 'Progress saves on this iPhone' : 'Progress saves in this browser for now'}</div></div><Key size="sm" auto disabled>SOON</Key></div>
+            <button className="mono" style={{ color: 'var(--red)', textAlign: 'left', padding: '4px 0' }} onClick={() => { if (wipe) { store.reset(); location.reload() } else { setWipe(true); toast('Tap again to wipe everything saved here') } }}>{wipe ? 'TAP AGAIN TO WIPE' : NATIVE ? 'RESET THIS IPHONE' : 'RESET THIS BROWSER'}</button>
           </div>
           <div className="small muted">Every record in the crate is a Creative Commons release. <button className="lime" style={{ fontWeight: 700 }} onClick={() => setCredits(true)}>See the credits</button>.</div>
         </div>
@@ -97,7 +99,7 @@ export function NameForm({ name, setName, colour, setColour }: { name: string; s
         <input className="field grow" autoFocus value={name} maxLength={16} placeholder="username" aria-label="Username"
           onChange={e => setName(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))} />
       </div>
-      <div className="small muted">{location.host}/@{name || 'you'} · 3 to 16 letters, numbers or _</div>
+      <div className="small muted">{publicHost()}/@{name || 'you'} · 3 to 16 letters, numbers or _</div>
       <div className="row" style={{ gap: 10 }}>{AVATAR_COLOURS.map(c => <button key={c} onClick={() => { setColour(c); haptics.tick() }} aria-label={'Colour ' + c} style={{ width: 40, height: 40, borderRadius: '50%', background: c, outline: c === colour ? '3px solid var(--bone)' : 'none', outlineOffset: 3 }} />)}</div>
     </div>
   )

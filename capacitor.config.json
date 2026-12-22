@@ -1,0 +1,7 @@
+{
+  "appId": "com.madhavjolly.trainwreck.app",
+  "appName": "Trainwreck",
+  "webDir": "dist",
+  "ios": { "backgroundColor": "#07070A", "contentInset": "never" },
+  "plugins": { "SystemBars": { "style": "DARK" } }
+}

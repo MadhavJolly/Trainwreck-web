@@ -1,5 +1,6 @@
 // The audio side: one AudioContext, the mixer worklet, and decoded records.
 import type { Track } from './core'
+import { NATIVE } from './platform'
 
 export type DeckState = { phase: number; rate: number; playing: boolean; spb: number; fb: number; scrubbing?: boolean }
 export type MixState = { time: number; mi: number; a: DeckState; b: DeckState }
@@ -26,13 +27,22 @@ class Engine {
     const AC = window.AudioContext || (window as any).webkitAudioContext
     const ctx: AudioContext = new AC({ latencyHint: 'interactive' })
     this.ctx = ctx
+    // in the iPhone app, play like a music app: the silent switch shouldn't mute the records
+    if (NATIVE) try { (navigator as any).audioSession.type = 'playback' } catch { /* older iOS */ }
     ctx.resume()
+    // a call or a trip to the home screen interrupts the audio: pick it back up on return
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ctx.resume().catch(() => {}) })
     this.ready = ctx.audioWorklet.addModule(BASE + 'mixer-worklet.js').then(() => {
       const node = new AudioWorkletNode(ctx, 'tw-mixer', { numberOfInputs: 0, outputChannelCount: [2] })
       node.connect(ctx.destination)
       node.port.onmessage = (e) => {
         const m = e.data
-        if (m.t === 'state') { this.state = m; this.stateAt = performance.now() }
+        if (m.t === 'state') {
+          this.state = m; this.stateAt = performance.now()
+          // how far wall time runs ahead of audio time, smoothed: the audio clock moves in steps
+          const o = Date.now() - ctx.currentTime * 1000
+          this.wallOffset = Math.abs(o - this.wallOffset) > 60 ? o : this.wallOffset + (o - this.wallOffset) * 0.05
+        }
         else if (m.t === 'beat') this.onBeat?.(m)
         else if (m.t === 'snap') this.onSnap?.(m)
       }
@@ -42,6 +52,10 @@ class Engine {
     })
     return this.ready
   }
+
+  private wallOffset = 0
+  /** The Date.now() time at which something rendered at this audio time is heard. */
+  heardAt(ctxTime: number) { return ctxTime * 1000 + this.wallOffset + this.lagMs }
 
   get sr() { return this.ctx?.sampleRate ?? 44100 }
 
@@ -75,6 +89,8 @@ class Engine {
     const timer = setTimeout(() => ctrl.abort(), 25000)
     try {
       const r = await fetch(url, { signal: ctrl.signal })
+      // the iPhone app hands bundled records over with no status code, so judge those by their bytes
+      if (NATIVE) { const ab = await r.arrayBuffer(); if (!ab.byteLength) throw new Error('Empty record ' + url); this.progress.set(id, 1); this.onProgress?.(); return ab }
       if (!r.ok) throw new Error('Could not fetch ' + url)
       const total = Number(r.headers.get('content-length')) || 0
       if (!r.body || !total) { const ab = await r.arrayBuffer(); this.progress.set(id, 1); this.onProgress?.(); return ab }

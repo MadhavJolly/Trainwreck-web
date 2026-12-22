@@ -322,3 +322,14 @@ input { font: inherit; color: var(--bone) }
 
 .login-pill { height: 38px; padding: 0 14px; border-radius: 12px; background: var(--bone); color: var(--bg); font-weight: 900; font-size: 13px; letter-spacing: 0.06em; box-shadow: 0 4px 0 var(--lip-bone, #9c988e) }
 .login-pill:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--lip-bone, #9c988e) }
+
+/* inside the iPhone app the page runs edge to edge: keep clear of the status bar and the notch */
+.native { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none }
+.native input, .native .share-text { -webkit-user-select: text; user-select: text }
+.native .main { padding-top: calc(4px + env(safe-area-inset-top)) }
+.native .deck { padding-top: calc(4px + env(safe-area-inset-top)) }
+.native .ob { padding-top: calc(12px + env(safe-area-inset-top)) }
+.native .draft { padding-top: calc(12px + env(safe-area-inset-top)) }
+.native .reveal-scroll { padding-top: calc(12px + env(safe-area-inset-top)) }
+.native .sheet { max-height: calc(100dvh - env(safe-area-inset-top) - 12px) }
+.native .shell::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); z-index: 25 }

@@ -1,10 +1,12 @@
 import { createRoot } from 'react-dom/client'
 import './styles.css'
 import { App } from './App'
+import { NATIVE } from './game/platform'
+if (NATIVE) document.documentElement.classList.add('native')
 createRoot(document.getElementById('root')!).render(<App />)
 
 // installable and offline once it's live (not in dev, not inside a preview frame)
-if ('serviceWorker' in navigator && import.meta.env.PROD && window.top === window.self) {
+if (!NATIVE && 'serviceWorker' in navigator && import.meta.env.PROD && window.top === window.self) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').then(reg => {
     // check for a new version whenever the app comes back to the front
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}) })

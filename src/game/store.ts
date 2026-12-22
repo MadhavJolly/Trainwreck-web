@@ -14,6 +14,8 @@ export type Save = {
   lagMs: number | null
   feltTap: boolean | null
   haptics: boolean
+  /** The beat pulse in the iPhone app. */
+  pulse: boolean
   runs: Run[]
   passed: number[]
   newToday: { day: string; ids: number[] }
@@ -33,7 +35,7 @@ export type Save = {
 
 const KEY = 'trainwreck.v1'
 const fresh = (): Save => ({
-  onboarded: false, name: '', colour: AVATAR_COLOURS[0], level: 0, lagMs: null, feltTap: null, haptics: true,
+  onboarded: false, name: '', colour: AVATAR_COLOURS[0], level: 0, lagMs: null, feltTap: null, haptics: true, pulse: true,
   runs: [], passed: [], newToday: { day: '', ids: [] }, skills: {}, streak: { count: 0, last: '' }, xp: 0, bestEndless: 0, earsDay: '', bestLesson: {}, bestHeat: 0,
   week: { key: '', xp: 0 }, league: 0, leagueLast: null,
 })

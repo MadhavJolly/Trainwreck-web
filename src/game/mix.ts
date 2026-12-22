@@ -5,6 +5,7 @@ import { engine, type BeatEvent } from './engine'
 import { Crate, DailyWreck, Days, Endless, HAZARDS, Mulberry32, Scoring, makeDrop, randomSeed, type DraftCard, type DropSpec, type Hazard, type Run, type Track } from './core'
 import { lessonDrop, type Lesson } from './lessons'
 import { haptics } from './haptics'
+import { nextPulse } from './pulse'
 import { learnTracks, playTracks, store } from './store'
 
 export type Mode = 'daily' | 'practice' | 'endless' | 'lesson'
@@ -367,7 +368,7 @@ class MixGame {
     if (Math.abs(r - this.sentRate) > 1e-7) { this.sentRate = r; engine.setB({ targetRate: r }) }
   }
 
-  private stopLoop() { cancelAnimationFrame(this.raf); this.raf = 0 }
+  private stopLoop() { cancelAnimationFrame(this.raf); this.raf = 0; haptics.cancelPulse() }
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop)
     this.tick()
@@ -435,6 +436,7 @@ class MixGame {
 
   private onBeat(e: BeatEvent) {
     this.lastBeatN = e.n
+    this.pulse(e)
     if (e.off === null) { this.lastOffset = null; return }
     this.lastOffset = e.off
     const ph = this.v.phase
@@ -456,6 +458,14 @@ class MixGame {
         else this.finish()
       }
     }
+  }
+
+  /** Book the next beat's taps now, so they land with the kicks instead of after them. */
+  private pulse(e: BeatEvent) {
+    const ph = this.v.phase, s = engine.live()
+    if (!s || !(ph === 'ready' || ph === 'mix' || ph === 'hold')) return
+    const p = nextPulse(e, s.a, s.b, engine.sr)
+    if (p) haptics.pulse(engine.heardAt(e.when) + p.inMs, p.taps)
   }
 
   /** What the coach says. In scored modes it only says what you can already hear. */

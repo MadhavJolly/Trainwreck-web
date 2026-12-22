@@ -9,8 +9,9 @@ import markSvg from '../mark.html?raw'
 import type { Result as R } from '../game/mix'
 import { ON_DECKS } from '../game/lessons'
 import { store, useSave } from '../game/store'
+import { publicUrl } from '../game/platform'
 
-export const appUrl = () => location.origin + location.pathname
+export const appUrl = publicUrl
 
 /** Same formats as the iPhone app: spoiler-free, no track names on the daily. */
 export function shareText(r: R) {

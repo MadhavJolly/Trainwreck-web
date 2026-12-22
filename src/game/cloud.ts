@@ -2,6 +2,7 @@ import { createClient, type Session, type SupabaseClient } from '@supabase/supab
 import { useSyncExternalStore } from 'react'
 import { store, weekKey, type Save } from './store'
 import type { Run } from './core'
+import { NATIVE, publicUrl } from './platform'
 
 /**
  * Accounts and cloud saves (Supabase). With no keys set the game runs exactly as before, saved on the device only.
@@ -69,7 +70,7 @@ async function onSession(session: Session | null) {
   await usePendingInvite()
 }
 
-const back = () => location.origin + location.pathname
+const back = publicUrl
 
 export async function signUp(email: string, password: string) {
   if (!sb) return { error: 'Accounts are not switched on yet.', confirm: false }
@@ -104,7 +105,8 @@ export type Provider = 'apple' | 'google'
 let providerCache: Provider[] | null = null
 /** Which one-tap sign-ins are switched on in Supabase. Buttons only show for these. */
 export async function providers(): Promise<Provider[]> {
-  if (!URL || !KEY) return []
+  // Google won't sign in inside an app's web view, and Apple wants its own button beside it: email only in the app for now
+  if (!URL || !KEY || NATIVE) return []
   if (providerCache) return providerCache
   try {
     const r = await fetch(`${URL}/auth/v1/settings`, { headers: { apikey: KEY } })
@@ -116,7 +118,7 @@ export async function providers(): Promise<Provider[]> {
 
 export async function signInWith(provider: Provider) {
   if (!sb) return { error: 'Accounts are not switched on yet.' }
-  const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } })
+  const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: publicUrl() } })
   return { error: error ? friendly(error) : null }
 }
 
@@ -128,7 +130,7 @@ export async function signOut() {
   // the next person on this device starts clean, so their account never picks up yours
   const s = store.get()
   store.reset()
-  store.set({ onboarded: true, lagMs: s.lagMs, feltTap: s.feltTap, haptics: s.haptics })
+  store.set({ onboarded: true, lagMs: s.lagMs, feltTap: s.feltTap, haptics: s.haptics, pulse: s.pulse })
 }
 
 function linkError(code: string | null, desc: string) {
@@ -202,7 +204,7 @@ async function pull() {
       store.set({ ...(foreign || !local.onboarded ? remote : merge(local, remote)), owner: me })
     } else if (local.owner && local.owner !== me) {
       // a brand-new account on a device someone else used: start them clean
-      const s = store.get(); store.reset(); store.set({ onboarded: true, lagMs: s.lagMs, feltTap: s.feltTap, haptics: s.haptics, owner: me })
+      const s = store.get(); store.reset(); store.set({ onboarded: true, lagMs: s.lagMs, feltTap: s.feltTap, haptics: s.haptics, pulse: s.pulse, owner: me })
     } else {
       store.set({ owner: me })
     }
@@ -359,4 +361,4 @@ async function usePendingInvite() {
   const r = await addFriend(code)
   set({ notice: r.msg === "That's your own code." ? null : r.msg })
 }
-export const inviteLink = (code: string) => `${location.origin}/?add=${code}`
+export const inviteLink = (code: string) => `${publicUrl()}?add=${code}`
